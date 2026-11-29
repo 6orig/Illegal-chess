@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="set-fresca">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <title>IllegalChess.com — Play Chess Without Rules</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%2381b64c'/><text x='50' y='72' font-size='64' text-anchor='middle' fill='white'>♞</text></svg>" />
+  <link rel="stylesheet" href="css/pieces.css" />
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
@@ -12,7 +13,7 @@
     <!-- Sidebar -->
     <nav class="sidebar">
       <a class="logo" href="#" title="IllegalChess.com">
-        <span class="logo-icon">♞</span>
+        <span class="logo-icon"><i class="pc pc-wn"></i></span>
         <span class="logo-text">Illegal<span>Chess</span><small>.com</small></span>
       </a>
       <button class="nav-item active" data-nav="play"><span class="nav-ico">♟</span><span class="nav-label">Play</span></button>
@@ -32,36 +33,44 @@
           <div class="clock" data-clock><span class="clock-ico">⏱</span><span data-time>10:00</span></div>
         </div>
 
-        <div class="board" id="board">
-          <div class="squares" id="squares"></div>
-          <div class="pieces" id="pieces"></div>
-          <svg class="arrows" id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none">
-            <defs>
-              <marker id="arrowhead" markerWidth="4" markerHeight="4" refX="0" refY="2" orient="auto" markerUnits="strokeWidth">
-                <path d="M0,0 L4,2 L0,4 z" fill="rgba(255,170,0,0.85)" />
-              </marker>
-            </defs>
-          </svg>
-          <div class="promo" id="promo" hidden></div>
-          <div class="modal" id="modal" hidden>
-            <div class="modal-card">
-              <button class="modal-x" id="modalClose" title="Close">✕</button>
-              <div class="modal-head">
-                <div class="trophy">🏆</div>
-                <div>
-                  <div class="modal-title" id="modalTitle">White Won!</div>
-                  <div class="modal-sub" id="modalSub">by king capture</div>
+        <div class="board-row">
+          <div class="evalbar" id="evalbar" title="Material balance">
+            <div class="eval-white" id="evalWhite"></div>
+            <span class="eval-num" id="evalNum">0</span>
+          </div>
+          <div class="board" id="board">
+            <div class="squares" id="squares"></div>
+            <div class="pieces" id="pieces"></div>
+            <svg class="arrows" id="arrows" viewBox="0 0 8 8" preserveAspectRatio="none">
+              <defs>
+                <marker id="arrowhead" markerWidth="4" markerHeight="4" refX="0" refY="2" orient="auto" markerUnits="strokeWidth">
+                  <path d="M0,0 L4,2 L0,4 z" fill="rgba(255,170,0,0.85)" />
+                </marker>
+              </defs>
+            </svg>
+            <div class="promo" id="promo" hidden></div>
+            <div class="start-hint" id="startHint" hidden>Pick a bot and press <b>Play</b></div>
+            <div class="modal" id="modal" hidden>
+              <div class="modal-card">
+                <button class="modal-x" id="modalClose" title="Close">✕</button>
+                <div class="modal-head">
+                  <div class="trophy">🏆</div>
+                  <div>
+                    <div class="modal-title" id="modalTitle">White Won!</div>
+                    <div class="modal-sub" id="modalSub">by king capture</div>
+                  </div>
                 </div>
-              </div>
-              <div class="modal-players">
-                <div class="mp"><div class="avatar big" id="modalAvW"></div><div id="modalNameW">White</div></div>
-                <div class="vs">vs</div>
-                <div class="mp"><div class="avatar big" id="modalAvB"></div><div id="modalNameB">Black</div></div>
-              </div>
-              <div class="modal-stats" id="modalStats"></div>
-              <div class="modal-btns">
-                <button class="btn btn-green" id="rematchBtn">Rematch</button>
-                <button class="btn btn-gray" id="newGameBtn2">New Game</button>
+                <div class="modal-players">
+                  <div class="mp"><div class="avatar big" id="modalAvW"></div><div id="modalNameW">White</div></div>
+                  <div class="vs">vs</div>
+                  <div class="mp"><div class="avatar big" id="modalAvB"></div><div id="modalNameB">Black</div></div>
+                </div>
+                <div class="modal-quote" id="modalQuote" hidden></div>
+                <div class="review-table" id="reviewTable"></div>
+                <div class="modal-btns">
+                  <button class="btn btn-green" id="rematchBtn">Rematch</button>
+                  <button class="btn btn-gray" id="newGameBtn2">New Game</button>
+                </div>
               </div>
             </div>
           </div>
@@ -82,30 +91,42 @@
     <aside class="panel">
       <div class="tabs">
         <button class="tab active" data-tab="new">＋ New Game</button>
-        <button class="tab" data-tab="moves">♟ Moves</button>
+        <button class="tab" data-tab="moves">♟ Game</button>
       </div>
 
       <!-- New game setup -->
       <section class="tab-body" id="tab-new">
-        <div class="hero">
-          <div class="hero-title">Play Illegal Chess</div>
-          <div class="hero-sub">Every piece can move to <b>every</b> square. Capture the enemy king to win.</div>
-        </div>
-
-        <label class="field-label">Opponent</label>
-        <div class="seg" id="optMode">
+        <div class="seg big" id="optMode">
+          <button data-val="bot">🤖 Play vs AI</button>
           <button data-val="local">👥 Pass &amp; Play</button>
-          <button data-val="bot">🤖 Computer</button>
         </div>
 
         <div id="botOptions">
+          <div class="bot-hero" id="botHero">
+            <img class="bot-hero-img" id="botHeroImg" alt="" />
+            <div class="bot-hero-info">
+              <div class="bot-hero-name" id="botHeroName"></div>
+              <div class="bot-hero-tag" id="botHeroTag"></div>
+              <div class="bubble" id="botHeroIntro"></div>
+            </div>
+          </div>
+
           <label class="field-label">Choose a bot</label>
           <div class="bots" id="optBot"></div>
+
+          <label class="field-label">Strength <span class="lvl-readout" id="lvlReadout"></span></label>
+          <div class="strength">
+            <span class="str-end">🐣</span>
+            <input type="range" min="1" max="10" step="1" id="optLevel" />
+            <span class="str-end">🔥</span>
+          </div>
+          <div class="lvl-ticks" id="lvlTicks"></div>
+
           <label class="field-label">I play as</label>
           <div class="seg" id="optColor">
-            <button data-val="w"><span class="dot w"></span> White</button>
+            <button data-val="w"><i class="pc pc-wk ico"></i> White</button>
             <button data-val="random">🎲 Random</button>
-            <button data-val="b"><span class="dot b"></span> Black</button>
+            <button data-val="b"><i class="pc pc-bk ico"></i> Black</button>
           </div>
         </div>
 
@@ -114,23 +135,35 @@
           <button data-val="60">⚡ 1 min</button>
           <button data-val="180">⚡ 3 min</button>
           <button data-val="600">⏱ 10 min</button>
-          <button data-val="1800">☀ 30 min</button>
           <button data-val="0">∞ None</button>
         </div>
 
-        <label class="field-label">House rules</label>
-        <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="optTurns" /><span class="sw"></span><span><b>Take turns</b><small>Off = total anarchy, anyone moves anything anytime (Pass &amp; Play only)</small></span></label>
-          <label class="toggle"><input type="checkbox" id="optFriendly" /><span class="sw"></span><span><b>Friendly fire</b><small>Pieces may capture their own team</small></span></label>
-          <label class="toggle"><input type="checkbox" id="optHints" /><span class="sw"></span><span><b>Show move hints</b><small>Dots on every square you can go to (all of them)</small></span></label>
-          <label class="toggle"><input type="checkbox" id="optSound" /><span class="sw"></span><span><b>Sound</b><small>Move &amp; capture sounds</small></span></label>
-        </div>
+        <details class="more" open>
+          <summary>House rules &amp; settings</summary>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="optFriendly" /><span class="sw"></span><span><b>Kill your own pieces</b><small>Friendly fire: capture your own team (tap or drag onto them)</small></span></label>
+            <label class="toggle"><input type="checkbox" id="optCoach" /><span class="sw"></span><span><b>AI Coach (live review)</b><small>Brilliant, Great, Good, OK, Miss or Blunder on every move</small></span></label>
+            <label class="toggle"><input type="checkbox" id="optTurns" /><span class="sw"></span><span><b>Take turns</b><small>Off = total anarchy in Pass &amp; Play</small></span></label>
+            <label class="toggle"><input type="checkbox" id="optHints" /><span class="sw"></span><span><b>Move hints</b><small>Dots on every square you can reach (all of them)</small></span></label>
+            <label class="toggle"><input type="checkbox" id="optSound" /><span class="sw"></span><span><b>Sound</b></span></label>
+          </div>
+          <label class="field-label">Piece style</label>
+          <div class="sets" id="optSet"></div>
+        </details>
 
-        <button class="btn btn-green btn-play" id="playBtn">Play</button>
+        <div class="play-dock"><button class="btn btn-green btn-play" id="playBtn">Play</button></div>
       </section>
 
-      <!-- Moves -->
+      <!-- Game -->
       <section class="tab-body" id="tab-moves" hidden>
+        <div class="coach" id="coach">
+          <img class="coach-img" src="img/bots/coach.jpg" alt="Coach" />
+          <div class="coach-body">
+            <div class="coach-title" id="coachTitle">Coach</div>
+            <div class="coach-text" id="coachText">I'll review every move as you play.</div>
+            <div class="coach-best" id="coachBest"></div>
+          </div>
+        </div>
         <div class="opening" id="opening">Starting Position</div>
         <div class="moves" id="moves"></div>
         <div class="stats" id="stats"></div>
@@ -156,17 +189,24 @@
       <h2>📜 The Rules of Illegal Chess</h2>
       <ol>
         <li><b>Any piece can move to any square.</b> Pawns teleport. Kings fly. Knights do whatever they want.</li>
-        <li><b>Capture the enemy king to win.</b> No check, no checkmate, no stalemate — just regicide.</li>
-        <li>Pawns that reach the far rank still promote. Rules are rules (sometimes).</li>
-        <li><b>Friendly fire</b> (optional) lets you capture your own pieces. Capturing your own king loses the game.</li>
-        <li><b>Take turns</b> (optional) — turn it off in Pass &amp; Play for pure anarchy.</li>
-        <li>Moves that would be illegal in real chess get a <span class="badge-inline illegal">!?</span> badge. Capturing a king is always <span class="badge-inline brilliant">!!</span> brilliant.</li>
+        <li><b>Capture the enemy king to win.</b> No check, no checkmate, no stalemate. Just regicide.</li>
+        <li><b>Kill your own pieces</b> (friendly fire, on by default): tap or drag onto your own piece. Capturing your own king loses.</li>
+        <li>Pawns that reach the far rank still promote.</li>
+        <li>The <b>AI Coach</b> grades every move:
+          <span class="cls-chip" style="--c:#1baca6">!! Brilliant</span> capture the king ·
+          <span class="cls-chip" style="--c:#5c8bb0">! Great</span> take the queen ·
+          <span class="cls-chip" style="--c:#81b64c">✓ Good</span> take a rook/bishop/knight or promote ·
+          <span class="cls-chip" style="--c:#97af8b">ok OK</span> take a pawn ·
+          <span class="cls-chip" style="--c:#ee6b55">✕ Miss</span> capture nothing while the king was there for the taking ·
+          <span class="cls-chip" style="--c:#ca3431">?? Blunder</span> kill your own piece.
+        </li>
+        <li><b>Bot strength</b> controls how often the AI notices that it can just take your king.</li>
       </ol>
-      <p class="tips">Tips: drag or click to move · right-click to mark squares · right-drag to draw arrows · ← → to browse moves · F to flip.</p>
+      <p class="tips">Tips: drag or tap to move · right-click to mark squares · right-drag to draw arrows · ← → to browse moves · F to flip.</p>
     </div>
   </div>
 
-  <script src="js/pieces.js"></script>
+  <script src="js/engine.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

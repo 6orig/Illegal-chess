@@ -6,6 +6,9 @@ on:
       - 'index.html'
       - 'css/**'
       - 'js/**'
+      - 'pieces/**'
+      - 'img/**'
+      - '.github/scripts/**'
       - 'android/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:

@@ -14,29 +14,34 @@ python3 -m http.server 8000
 
 ## Features
 
-- A board, player bars, clocks, move list and game-over screen in the chess.com style
-- **Any piece → any square.** Drag or click to move
+- A board, player bars, clocks, eval bar, move list and game-over screen in the chess.com style
+- **Any piece → any square.** Drag or tap to move
 - Win by **capturing the king** (no check, no checkmate)
-- **Pass & Play** or play against the **Computer**:
-  - 🌀 Chaos Bot: picks completely random moves
-  - 🦊 Sneaky Bot: notices your king about 30% of the time
-  - 😈 Ruthless Bot: always captures your best piece (good luck)
-- House rules:
-  - **Take turns**: turn it off for anarchy, where anyone moves anything at any time
-  - **Friendly fire**: capture your own pieces (capturing your own king loses)
-  - Move hints (dots on every square, because every square is legal)
-- Moves that would be illegal in real chess get a red **!?** badge. Capturing a king is a **!!** brilliant
+- **Kill your own pieces** (friendly fire, on by default). Tap or drag onto your own piece
+- **Play vs AI**: pick a bot, set its **strength (level 1–10, about 150 to 3000 Elo)** and your color, then press **Play**
+  - 🌀 Chaos Carl: pure randomness
+  - 🦖 Pawnzilla: pawns everywhere, loves promoting
+  - 🍪 Friendly Fire Fiona: eats her own pieces
+  - 🐝 Queen Bee: the queen does everything
+  - 🥷 The Assassin: spots your king earlier than the others
+  - Strength sets how often the bot notices it can just take your king, and how sensible its other moves are
+- **Live AI Coach**: every move is graded **Brilliant !! / Great ! / Good ✓ / OK / Miss ✕ / Blunder ??**, with a comment and the best move. After the game you get a review table with each side's accuracy
+  - Brilliant: captures the king · Great: takes the queen · Good: takes a rook/bishop/knight or promotes · OK: takes a pawn · Miss: captures nothing while the king was there for the taking · Blunder: kills your own piece
+- **Modern piece sets**: Fresca (default), Cardinal, Maestro, Staunty, California, Caliente, Chessnut, or Classic
+- Pass & Play mode, with an optional "anarchy" mode (no turns)
 - Pawn promotion, castling (when it would be legal), takebacks, resign/draw, flip the board
 - Browse moves with ← →, right-click to mark squares, right-drag to draw arrows
-- Clocks: 1 / 3 / 10 / 30 min or no clock. Sounds are generated in the browser
-- Works on phones too
+- Clocks: 1 / 3 / 10 min or no clock. Sounds are generated in the browser
+- Works on phones, and there's an Android APK (below)
 
 ## Files
 
 - `index.html`: page layout
 - `css/style.css`: chess.com-style theme
-- `js/game.js`: game logic, bots, rendering, input
-- `js/pieces.js`: piece graphics (see `ASSETS-LICENSE.md`)
+- `js/game.js`: game flow, rendering, input, UI
+- `js/engine.js`: the AI (bots and strength levels) and the move reviewer (coach)
+- `css/pieces.css`, `pieces/`: piece sets (see `ASSETS-LICENSE.md`)
+- `img/bots/`: bot and coach portraits
 
 ## 📱 Android app (APK)
 
