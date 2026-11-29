@@ -4,6 +4,13 @@ set -x
 mkdir -p test-out
 pip install -q pillow >/dev/null 2>&1 || python3 -m pip install -q --user pillow
 adb install -r IllegalChess.apk
+# Keep the emulator awake and unlocked (a slow boot can outlast the screen timeout).
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell input keyevent 82
+sleep 2
 adb shell am start -W -n com.illegalchess.app/.MainActivity
 # Wait (up to ~2 min) until the board is actually on screen — first WebView start on a
 # software-rendered emulator can be very slow.
@@ -14,9 +21,14 @@ for i in $(seq 1 24); do
     echo "board visible after $((i*5))s"; break
   fi
   BOARD=""
+  if [ "$i" = 8 ] || [ "$i" = 16 ]; then
+    echo "no board yet, waking + relaunching"
+    adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard
+    adb shell am start -W -n com.illegalchess.app/.MainActivity
+  fi
 done
 adb logcat -d -s IllegalChess:I > test-out/app-log-start.txt
-[ -n "$BOARD" ] || { echo "board never appeared"; adb logcat -d | tail -300 > test-out/logcat.txt; exit 0; }
+[ -n "$BOARD" ] || { echo "board never appeared"; adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityTaskManager:I > test-out/logcat.txt; exit 0; }
 read -r X0 Y0 SQ <<< "$BOARD"
 echo "board at $X0,$Y0 square $SQ"
 sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
