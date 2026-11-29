@@ -1,8 +1,9 @@
-/* IllegalChess.com — chess where every piece can move to every square. */
+/* Illegal Chess: every piece can move to every square, as long as nothing is in the way. */
 (() => {
   'use strict';
 
   const E = window.Engine;
+  const T = window.IllegalTheme;
 
   // ---------------------------------------------------------------------------
   // Constants & helpers
@@ -23,33 +24,40 @@
     { id: 'chessnut', name: 'Chessnut' },
     { id: 'cburnett', name: 'Classic' },
   ];
+  const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+  const EASE_DECEL = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
+  const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
   const sqName = (sq) => FILES[sq % 8] + (Math.floor(sq / 8) + 1);
   const other = (c) => (c === 'w' ? 'b' : 'w');
   const pc = (c, t, cls = '') => `<i class="pc pc-${c}${t}${cls ? ' ' + cls : ''}"></i>`;
+  const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const motionOn = () => !T || T.motion;
+  const clsColor = (k) => (T && T.classColor(k)) || E.CLASSES[k].color;
+  const rand = (a, b) => a + Math.random() * (b - a);
 
   // ---------------------------------------------------------------------------
   // Settings (persisted)
   // ---------------------------------------------------------------------------
-  const SETTINGS_VERSION = 2;
+  const SETTINGS_VERSION = 3;
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
-    turns: true, friendly: true, hints: true, sound: true, coach: true, set: 'fresca',
+    turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
   };
   let settings = { ...DEFAULTS };
   try {
     const saved = JSON.parse(localStorage.getItem('illegalchess-settings') || '{}');
-    if (saved.v !== SETTINGS_VERSION) {
-      // New version: keep sound/hints/time, adopt the new defaults for the rest.
-      settings = { ...DEFAULTS };
+    if (saved.v === 2 || saved.v === SETTINGS_VERSION) settings = { ...DEFAULTS, ...saved, v: SETTINGS_VERSION };
+    else {
       if (typeof saved.sound === 'boolean') settings.sound = saved.sound;
       if (typeof saved.hints === 'boolean') settings.hints = saved.hints;
       if (typeof saved.time === 'number') settings.time = saved.time;
-    } else settings = { ...DEFAULTS, ...saved };
+    }
   } catch (_) { /* ignore */ }
   if (!E.BOTS.some((b) => b.id === settings.bot)) settings.bot = DEFAULTS.bot;
   if (!PIECE_SETS.some((s) => s.id === settings.set)) settings.set = DEFAULTS.set;
   const saveSettings = () => { try { localStorage.setItem('illegalchess-settings', JSON.stringify(settings)); } catch (_) { /* ignore */ } };
+  const rules = () => ({ friendly: !!settings.friendly, knightJump: !!settings.knights });
 
   // ---------------------------------------------------------------------------
   // Game state
@@ -66,6 +74,8 @@
   const marks = new Set();
   let arrows = [];
   let rightStart = null;
+  let newMoveIdx = -1; // move list entry to animate in
+  let tagPopIdx = -1;  // coach tag to pop in
 
   function initialBoard() {
     const b = new Array(64).fill(null);
@@ -110,8 +120,8 @@
     marks.clear();
     arrows = [];
     flipped = G.mode === 'bot' && human === 'b';
-    $('#promo').hidden = true;
-    $('#modal').hidden = true;
+    promoEl.hidden = true;
+    closeDialog($('#modal'), true);
     buildSquares();
     renderAll(false);
   }
@@ -120,16 +130,25 @@
     createGame('playing');
     sound('start');
     showTab('moves');
+    dealIn();
     if (G.mode === 'bot') {
-      setCoach(null, `${G.bot.name} (level ${G.level}, ${E.LEVELS[G.level].elo})`, `“${G.bot.intro}”`, '', G.bot.img);
+      setCoach(null, `${esc(G.bot.name)} <span class="dim">· level ${G.level} · ${E.LEVELS[G.level].elo}</span>`, `“${esc(G.bot.intro)}”`, '', G.bot.img);
     } else {
-      setCoach(null, 'Coach', 'Pass & Play started. I will grade every move. Be brave. Be illegal.', '');
+      setCoach(null, 'Coach', 'Pass &amp; Play started. Open a line to the enemy king and take it. I will grade every move.', '');
     }
     maybeBotMove();
+    setTimeout(logLayout, 600);
   }
 
   const isLive = () => G.view === G.positions.length - 1;
   const viewBoard = () => G.positions[G.view];
+
+  /** Review for move i, computed lazily (the reviewer runs a small search). */
+  function rev(i) {
+    const m = G.moves[i];
+    if (!m.review) m.review = E.classify(G.positions[i], { from: m.from, to: m.to, promo: m.promo }, m.rules);
+    return m.review;
+  }
 
   function canSelect(sq) {
     const p = G.board[sq];
@@ -141,9 +160,7 @@
 
   function canMove(from, to) {
     if (from === to || from < 0 || to < 0 || !canSelect(from)) return false;
-    const p = G.board[from], t = G.board[to];
-    if (t && t.color === p.color && !settings.friendly) return false;
-    return true;
+    return E.canReach(G.board, from, to, rules());
   }
 
   // Would this move have been legal in boring, normal chess? (ignores check)
@@ -213,7 +230,6 @@
     const captured = board[to];
     const castle = castleInfo(prev, from, to, G.moves);
     const illegal = !isLegalish(prev, from, to, G.moves);
-    const review = E.classify(prev, { from, to, promo });
     board[to] = promo ? { ...p, type: promo } : p;
     board[from] = null;
     if (castle && !captured) {
@@ -222,7 +238,7 @@
     }
     const kingCapture = !!captured && captured.type === 'k';
     const m = {
-      from, to, color: p.color, type: p.type, captured, promo, illegal, kingCapture, review,
+      from, to, color: p.color, type: p.type, captured, promo, illegal, kingCapture, review: null, rules: rules(),
       friendly: !!captured && captured.color === p.color,
       castle: castle && !captured ? castle : null,
     };
@@ -237,6 +253,7 @@
     selected = null;
     marks.clear();
     arrows = [];
+    newMoveIdx = G.moves.length - 1;
 
     sound(captured ? 'capture' : 'move');
     coachTyping(true);
@@ -244,10 +261,15 @@
     if (kingCapture) {
       if (captured.color === p.color) endGame(other(p.color), 'by royal self-destruction');
       else endGame(p.color, 'by king capture');
-    } else {
-      renderAll(true);
-      maybeBotMove();
+      return;
     }
+    renderAll(true);
+    // Nobody can move (only possible with friendly fire off): stalemate.
+    if ((G.mode === 'bot' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) {
+      endGame(null, 'by stalemate');
+      return;
+    }
+    maybeBotMove();
   }
 
   function endGame(winner, reason) {
@@ -257,8 +279,10 @@
     clearTimeout(botTimer);
     selected = null;
     renderAll(true);
-    setTimeout(() => sound('end'), 150);
-    setTimeout(showModal, 650);
+    const kingFx = reason === 'by king capture' || reason === 'by royal self-destruction';
+    setTimeout(() => sound('end'), kingFx ? 420 : 150);
+    if (motionOn() && winner && (G.mode !== 'bot' || winner === G.human)) setTimeout(confetti, kingFx ? 700 : 300);
+    setTimeout(showModal, kingFx ? 1250 : 650);
   }
 
   function undo() {
@@ -275,7 +299,7 @@
     G.board = G.positions[G.positions.length - 1];
     G.view = G.positions.length - 1;
     G.turn = G.moves.length ? other(G.moves[G.moves.length - 1].color) : 'w';
-    if (G.status === 'over') { G.status = 'playing'; G.over = null; $('#modal').hidden = true; }
+    if (G.status === 'over') { G.status = 'playing'; G.over = null; closeDialog($('#modal')); }
     selected = null;
     G.coachTyping = false;
     renderAll(true);
@@ -291,14 +315,16 @@
     renderBars();
     clearTimeout(botTimer);
     const game = G;
+    const heavy = !!E.LEVELS[G.level].budget;
     botTimer = setTimeout(() => {
       if (G !== game) return;
-      G.botThinking = false;
-      if (G.status !== 'playing' || G.turn !== G.botColor) { renderBars(); return; }
+      if (G.status !== 'playing' || G.turn !== G.botColor) { G.botThinking = false; renderBars(); return; }
       if (!isLive()) G.view = G.positions.length - 1;
-      const m = E.chooseMove(G.board, G.botColor, { bot: G.bot.id, level: G.level, friendly: settings.friendly });
+      const m = E.chooseMove(G.board, G.botColor, { bot: G.bot.id, level: G.level, friendly: settings.friendly, knightJump: settings.knights });
+      G.botThinking = false;
       if (m) makeMove(m.from, m.to, m.promo);
-    }, 550 + Math.random() * 750);
+      else renderBars();
+    }, (heavy ? 350 : 600) + Math.random() * 600);
   }
 
   // ---------------------------------------------------------------------------
@@ -307,18 +333,20 @@
   const boardEl = $('#board');
   const squaresEl = $('#squares');
   const piecesEl = $('#pieces');
+  const fxEl = $('#fx');
   const arrowsEl = $('#arrows');
   const promoEl = $('#promo');
   let squareEls = [];
   const pieceEls = new Map();
   const badgeEl = document.createElement('div');
-  badgeEl.className = 'piece badge-holder noanim';
+  badgeEl.className = 'piece badge-holder';
 
   function displayPos(sq) {
     const f = sq % 8, r = sq >> 3;
     return flipped ? { col: 7 - f, row: r } : { col: f, row: 7 - r };
   }
-  const sqTransform = (sq) => { const { col, row } = displayPos(sq); return `translate(${col * 100}%, ${row * 100}%)`; };
+  const tfAt = (col, row) => `translate(${col * 100}%, ${row * 100}%)`;
+  const sqTransform = (sq) => { const { col, row } = displayPos(sq); return tfAt(col, row); };
 
   function squareFromPoint(x, y) {
     const r = boardEl.getBoundingClientRect();
@@ -364,36 +392,76 @@
     $('#startHint').hidden = G.status !== 'idle';
   }
 
+  // --- Piece rendering with real motion ---------------------------------------
+  let lastRendered = { game: null, view: -1 };
+
+  function animateTo(el, fromTf, toTf, fromPos, toPos) {
+    const dist = Math.hypot(toPos.col - fromPos.col, toPos.row - fromPos.row);
+    const dur = Math.min(430, 150 + 58 * Math.sqrt(dist));
+    const mid = tfAt((fromPos.col + toPos.col) / 2, (fromPos.row + toPos.row) / 2) + ` scale(${1 + Math.min(0.12, dist * 0.02)})`;
+    el.classList.add('moving');
+    const a = el.animate([{ transform: fromTf }, { transform: mid, offset: 0.5 }, { transform: toTf }], { duration: dur, easing: EASE });
+    a.onfinish = a.oncancel = () => el.classList.remove('moving');
+    return dur;
+  }
+
   function renderPieces(anim) {
     const board = viewBoard();
+    const motion = anim && motionOn();
+    const stepForward = lastRendered.game === G && G.view === lastRendered.view + 1;
+    const stepBack = lastRendered.game === G && G.view === lastRendered.view - 1;
+    const m = G.moves[G.view - 1];
+    lastRendered = { game: G, view: G.view };
     const seen = new Set();
+    let moverDur = 0;
     board.forEach((p, sq) => {
       if (!p) return;
       seen.add(p.id);
       let el = pieceEls.get(p.id);
+      let fresh = false;
       if (!el) {
         el = document.createElement('div');
-        el.className = 'piece noanim';
+        el.className = 'piece';
         piecesEl.appendChild(el);
         pieceEls.set(p.id, el);
+        fresh = true;
       }
+      if (el._dying) { el.getAnimations().forEach((a) => a.cancel()); el._dying = false; el.classList.remove('dying'); el.style.opacity = ''; }
       const key = p.color + p.type;
-      if (el._key !== key) { el.innerHTML = pc(p.color, p.type); el._key = key; }
-      if (!anim) el.classList.add('noanim');
-      if (!el.classList.contains('dragging')) el.style.transform = sqTransform(sq);
+      if (el._key !== key) {
+        const promoted = el._key && el._key[0] === p.color && motion;
+        el.innerHTML = pc(p.color, p.type);
+        el._key = key;
+        if (promoted) { el.classList.remove('promoted'); void el.offsetWidth; el.classList.add('promoted'); }
+      }
+      if (el.classList.contains('dragging')) { el._sq = sq; return; }
+      const tf = sqTransform(sq);
+      const pos = displayPos(sq);
+      if (motion && !fresh && el._tf && el._tf !== tf && el._pos) {
+        moverDur = Math.max(moverDur, animateTo(el, el._tf, tf, el._pos, pos));
+      } else if (motion && fresh && G.status !== 'idle') {
+        el.animate([{ transform: tf + ' scale(.4)', opacity: 0 }, { transform: tf, opacity: 1 }], { duration: 320, easing: SPRING });
+      }
+      el.style.transform = tf;
+      el._tf = tf;
+      el._pos = pos;
       el._sq = sq;
     });
     for (const [id, el] of pieceEls) {
-      if (!seen.has(id)) { el.remove(); pieceEls.delete(id); }
+      if (seen.has(id)) continue;
+      pieceEls.delete(id);
+      if (motion && stepForward && m && m.captured && m.captured.id === id) captureFx(el, m, moverDur);
+      else if (motion && !stepBack) fadeOut(el);
+      else el.remove();
     }
     // Review badge for the move being shown
-    const m = G.moves[G.view - 1];
     if (m && settings.coach && !G.coachTyping) {
-      const c = E.CLASSES[m.review.cls];
+      const r = rev(G.view - 1);
+      const c = E.CLASSES[r.cls];
       badgeEl.style.transform = sqTransform(m.to);
-      const k = G.view + m.review.cls + flipped;
+      const k = G.view + r.cls + flipped;
       if (badgeEl._key !== k) {
-        badgeEl.innerHTML = `<div class="badge" style="background:${c.color}" title="${c.label}">${c.symbol}</div>`;
+        badgeEl.innerHTML = `<div class="badge" style="background:${clsColor(r.cls)};animation-delay:${motion ? Math.round(moverDur * 0.8) : 0}ms" title="${c.label}">${c.symbol}</div>`;
         badgeEl._key = k;
       }
       if (!badgeEl.parentNode) piecesEl.appendChild(badgeEl);
@@ -401,31 +469,188 @@
       badgeEl.remove();
       badgeEl._key = '';
     }
-    void piecesEl.offsetWidth;
-    for (const el of pieceEls.values()) el.classList.remove('noanim');
   }
 
+  function fadeOut(el) {
+    el._dying = true;
+    el.classList.add('dying');
+    const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'linear', fill: 'forwards' });
+    a.onfinish = () => el.remove();
+  }
+
+  function squareCenter(sq) {
+    const s = boardEl.clientWidth / 8;
+    const { col, row } = displayPos(sq);
+    return { x: (col + 0.5) * s, y: (row + 0.5) * s, s };
+  }
+
+  function captureFx(el, m, moverDur) {
+    el._dying = true;
+    el.classList.add('dying');
+    const tf = el._tf || sqTransform(m.to);
+    const delay = Math.max(0, moverDur * 0.62);
+    const king = m.kingCapture;
+    const color = m.friendly ? clsColor('blunder') : king ? clsColor('brilliant') : getComputedStyle(document.documentElement).getPropertyValue('--md-primary').trim();
+    let a;
+    if (king) {
+      // The king is launched off the board, spinning.
+      const dir = m.color === 'w' ? -1 : 1;
+      a = el.animate([
+        { transform: tf + ' scale(1)', opacity: 1 },
+        { transform: tf + ' translateY(-12%) scale(1.35) rotate(-20deg)', opacity: 1, offset: 0.2 },
+        { transform: tf + ` translate(${dir * 160}%, -260%) scale(.6) rotate(${dir * 540}deg)`, opacity: 0 },
+      ], { duration: 950, delay, easing: EASE, fill: 'forwards' });
+      setTimeout(() => { burst(m.to, color, 34, 1.9); shock(m.to, color); shakeBoard(); }, delay);
+    } else {
+      a = el.animate([
+        { transform: tf + ' scale(1)', opacity: 1 },
+        { transform: tf + ' scale(1.18) rotate(-10deg)', opacity: 1, offset: 0.25 },
+        { transform: tf + ' scale(.2) rotate(28deg)', opacity: 0 },
+      ], { duration: 380, delay, easing: EASE, fill: 'forwards' });
+      setTimeout(() => burst(m.to, color, m.friendly ? 16 : 12, 1), delay);
+    }
+    a.onfinish = () => el.remove();
+  }
+
+  function burst(sq, color, n, power) {
+    if (!motionOn()) return;
+    const { x, y, s } = squareCenter(sq);
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('i');
+      d.className = 'spark';
+      const size = rand(0.05, 0.12) * s * (power > 1 ? 1.2 : 1);
+      d.style.width = d.style.height = size + 'px';
+      d.style.background = i % 3 === 0 ? 'var(--md-tertiary)' : color;
+      if (i % 4 === 0) d.style.borderRadius = '2px';
+      fxEl.appendChild(d);
+      const ang = rand(0, Math.PI * 2);
+      const dist = rand(0.45, 1.25) * s * power;
+      const x0 = x - size / 2, y0 = y - size / 2;
+      const an = d.animate([
+        { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 1 },
+        { transform: `translate(${x0 + Math.cos(ang) * dist}px, ${y0 + Math.sin(ang) * dist + s * 0.25}px) scale(0) rotate(${rand(-180, 180)}deg)`, opacity: 0.2 },
+      ], { duration: rand(450, 800) * (power > 1 ? 1.3 : 1), easing: EASE_DECEL, fill: 'forwards' });
+      an.onfinish = () => d.remove();
+    }
+  }
+
+  function shock(sq, color) {
+    const { x, y, s } = squareCenter(sq);
+    const d = document.createElement('i');
+    d.className = 'shock';
+    d.style.color = color;
+    d.style.width = d.style.height = s + 'px';
+    d.style.left = x - s / 2 + 'px';
+    d.style.top = y - s / 2 + 'px';
+    fxEl.appendChild(d);
+    const a = d.animate([{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(3.2)', opacity: 0 }], { duration: 700, easing: EASE_DECEL, fill: 'forwards' });
+    a.onfinish = () => d.remove();
+  }
+
+  function shakeBoard() {
+    if (!motionOn()) return;
+    boardEl.animate([
+      { transform: 'translate(0,0)' }, { transform: 'translate(-6px, 3px) rotate(-.6deg)' }, { transform: 'translate(5px,-3px) rotate(.5deg)' },
+      { transform: 'translate(-3px, 2px)' }, { transform: 'translate(2px,-1px)' }, { transform: 'translate(0,0)' },
+    ], { duration: 460, easing: 'ease-out' });
+  }
+
+  function dealIn() {
+    if (!motionOn()) return;
+    for (const el of pieceEls.values()) {
+      const sq = el._sq;
+      const { row, col } = displayPos(sq);
+      const fromBottom = row >= 4;
+      const order = fromBottom ? 7 - row : row;
+      el.animate([
+        { transform: el._tf + ` translateY(${fromBottom ? 60 : -60}%) scale(.3)`, opacity: 0 },
+        { transform: el._tf, opacity: 1 },
+      ], { duration: 520, delay: order * 70 + col * 22, easing: SPRING, fill: 'backwards' });
+    }
+  }
+
+  function confetti() {
+    const colors = ['--md-primary', '--md-tertiary', '--md-secondary', '--cls-brilliant', '--cls-great', '--md-primary-container', '--md-tertiary-container']
+      .map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+    const W = window.innerWidth, H = window.innerHeight;
+    for (let i = 0; i < 90; i++) {
+      const c = document.createElement('i');
+      c.className = 'confetti';
+      c.style.left = rand(0, W) + 'px';
+      c.style.background = colors[i % colors.length];
+      if (i % 3 === 0) { c.style.borderRadius = '50%'; c.style.height = '10px'; }
+      document.body.appendChild(c);
+      const drift = rand(-120, 120);
+      const a = c.animate([
+        { transform: `translate(0, 0) rotate(0deg)`, opacity: 1 },
+        { transform: `translate(${drift}px, ${H + 60}px) rotate(${rand(360, 1080)}deg)`, opacity: 0.9 },
+      ], { duration: rand(2000, 3400), delay: rand(0, 600), easing: 'cubic-bezier(.25,.6,.4,1)', fill: 'backwards' });
+      a.onfinish = () => c.remove();
+    }
+  }
+
+  // --- Squares, hints, danger --------------------------------------------------
   function updateSquares() {
     const m = G.moves[G.view - 1];
     const board = viewBoard();
     const showHints = settings.hints && selected !== null && isLive();
     const mover = selected !== null ? board[selected] : null;
+    const R = rules();
+    const danger = new Set();
+    if (G.status !== 'idle') {
+      for (const c of ['w', 'b']) {
+        const k = E.findKing(board, c);
+        if (k >= 0 && E.canTakeKing(board, other(c), R)) danger.add(k);
+      }
+    }
     for (let sq = 0; sq < 64; sq++) {
       const el = squareEls[sq];
-      const hl = (m && (m.from === sq || m.to === sq)) || selected === sq;
-      el.classList.toggle('hl', !!hl);
+      el.classList.toggle('hl', !!(m && (m.from === sq || m.to === sq)) && selected !== sq);
+      el.classList.toggle('sel', selected === sq);
       el.classList.toggle('marked', marks.has(sq));
-      el.classList.toggle('hover', drag !== null && hoverSq === sq);
+      el.classList.toggle('hover', drag !== null && hoverSq === sq && drag.moved);
+      el.classList.toggle('danger', danger.has(sq));
       let h = '';
-      if (showHints && mover && sq !== selected) {
+      if (showHints && mover && sq !== selected && E.canReach(board, selected, sq, R)) {
         const t = board[sq];
         if (!t) h = 'hint';
         else if (t.color !== mover.color) h = 'hint capture';
-        else if (settings.friendly) h = 'hint capture friendly';
+        else if (t.type !== 'k') h = 'hint capture friendly';
       }
-      if (el._h.className !== (h || 'h')) el._h.className = h || 'h';
+      const cls = h ? 'h ' + h : 'h';
+      if (el._h.className !== cls) {
+        if (h) {
+          const a = displayPos(selected), b = displayPos(sq);
+          el._h.style.setProperty('--d', Math.round(Math.hypot(a.col - b.col, a.row - b.row) * 22) + 'ms');
+        }
+        el._h.className = cls;
+      }
     }
-    for (const el of pieceEls.values()) el.classList.toggle('grab', el._sq !== undefined && canSelect(el._sq));
+    for (const el of pieceEls.values()) {
+      if (el._dying) continue;
+      el.classList.toggle('grab', el._sq !== undefined && canSelect(el._sq));
+      el.classList.toggle('sel', el._sq === selected && !el.classList.contains('dragging'));
+    }
+  }
+
+  let blockedToastAt = 0;
+  /** The move from -> to was refused: explain why (blocked path / friendly fire off). */
+  function refuse(from, to, el) {
+    const p = G.board[from], t = G.board[to];
+    if (!p) return;
+    if (el && motionOn()) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
+    if (t && t.color === p.color && !settings.friendly) { snackbar('Friendly fire is off. Turn on “Kill your own pieces” in House rules.'); return; }
+    const bl = E.blockers(G.board, from, to, rules());
+    if (!bl.length) return;
+    for (const sq of bl) { const s = squareEls[sq]; s.classList.remove('blocked'); void s.offsetWidth; s.classList.add('blocked'); }
+    sound('nope');
+    const now = Date.now();
+    if (now - blockedToastAt > 2500) {
+      blockedToastAt = now;
+      const b = G.board[bl[0]];
+      const whose = b.color === p.color ? 'your' : 'the enemy';
+      snackbar(`Blocked by ${whose} ${NAMES[b.type]} on ${sqName(bl[0])}. Capture it first, no passing through pieces.`);
+    }
   }
 
   function renderArrows() {
@@ -440,8 +665,8 @@
       line.setAttribute('y1', y1 + uy * 0.25);
       line.setAttribute('x2', x2 - ux * 0.62);
       line.setAttribute('y2', y2 - uy * 0.62);
-      line.setAttribute('stroke', 'rgba(255,170,0,0.85)');
       line.setAttribute('stroke-width', '0.16');
+      line.setAttribute('stroke-linecap', 'round');
       line.setAttribute('marker-end', 'url(#arrowhead)');
       arrowsEl.appendChild(line);
     }
@@ -452,9 +677,9 @@
       if (color === G.botColor) {
         return { name: G.bot.name, rating: `(${E.LEVELS[G.level].elo})`, img: G.bot.img, bg: G.bot.accent, thinking: G.botThinking };
       }
-      return { name: 'You', rating: '', html: pc(color, 'p'), bg: color === 'w' ? '#5d9948' : '#3d6c96' };
+      return { name: 'You', rating: '', html: pc(color, 'p'), bg: 'var(--md-primary-container)' };
     }
-    return { name: COLOR_NAME[color], rating: '', html: pc(color, 'k'), bg: color === 'w' ? '#7fa650' : '#4b4847' };
+    return { name: COLOR_NAME[color], rating: '', html: pc(color, 'k'), bg: color === 'w' ? 'var(--md-primary-container)' : 'var(--md-tertiary-container)' };
   }
 
   function setAvatar(el, info) {
@@ -496,7 +721,8 @@
       }
       const adv = color === 'w' ? diff : -diff;
       if (adv > 0) html += `<span class="adv">+${adv}</span>`;
-      $('[data-captured]', bar).innerHTML = html;
+      const capEl = $('[data-captured]', bar);
+      if (capEl._html !== html) { capEl.innerHTML = html; capEl._html = html; }
       bar.dataset.color = color;
     });
   }
@@ -519,7 +745,6 @@
       const color = bar.dataset.color;
       const clock = $('[data-clock]', bar);
       clock.classList.toggle('none', !G.time);
-      clock.classList.toggle('black', color === 'b');
       clock.classList.toggle('active', G.status === 'playing' && G.turn === color);
       clock.classList.toggle('low', G.time > 0 && G.clocks[color] < 20000);
       $('[data-time]', clock).textContent = fmtTime(G.clocks[color]);
@@ -558,51 +783,71 @@
     clearTimeout(coachTimer);
     G.coachTyping = on;
     if (on) {
+      const game = G;
       coachTimer = setTimeout(() => {
+        if (G !== game) return;
         G.coachTyping = false;
-        renderCoach();
+        if (G.moves.length) rev(G.moves.length - 1);
+        tagPopIdx = G.moves.length - 1;
+        renderCoach(true);
         renderPieces(true);
         renderMoves();
-      }, 420);
+      }, 480);
     }
   }
 
-  function setCoach(cls, title, text, best, img) {
-    const c = cls ? E.CLASSES[cls] : null;
-    $('#coachTitle').innerHTML = (c ? `<span class="cls-icon" style="background:${c.color}">${c.symbol}</span>` : '') + title;
+  let coachKey = '';
+  function setCoach(cls, title, text, best, img, animate) {
+    const key = cls + title + text;
+    const changed = key !== coachKey;
+    coachKey = key;
+    $('#coachTitle').innerHTML = (cls ? `<span class="cls-icon" style="background:${clsColor(cls)}">${E.CLASSES[cls].symbol}</span>` : '') + title;
     $('#coachText').innerHTML = text;
     $('#coachBest').innerHTML = best || '';
-    $('#coach').style.setProperty('--accent', c ? c.color : '#3c3a37');
-    $('.coach-img').src = img || 'img/bots/coach.jpg';
+    $('#coach').style.setProperty('--accent', cls ? clsColor(cls) : 'var(--md-outline)');
+    const src = img || 'img/bots/coach.jpg';
+    const imgEl = $('.coach-img');
+    const imgChanged = imgEl.getAttribute('src') !== src;
+    if (imgChanged) imgEl.src = src;
+    if (changed && animate !== false && motionOn()) {
+      const body = $('#coachBody');
+      body.classList.remove('swap'); void body.offsetWidth; body.classList.add('swap');
+      if (imgChanged) { const c = $('#coach'); c.classList.remove('swap'); void c.offsetWidth; c.classList.add('swap'); }
+    }
   }
 
-  function renderCoach() {
+  function renderCoach(reveal) {
     $('#coach').hidden = !settings.coach;
     if (!settings.coach || G.status === 'idle') return;
     if (G.coachTyping) {
+      coachKey = 'typing';
       $('#coachTitle').innerHTML = 'Coach';
       $('#coachText').innerHTML = '<span class="typing"><i></i><i></i><i></i></span>';
       $('#coachBest').innerHTML = '';
-      $('#coach').style.setProperty('--accent', '#3c3a37');
-      $('.coach-img').src = 'img/bots/coach.jpg';
+      $('#coach').style.setProperty('--accent', 'var(--md-outline)');
+      const imgEl = $('.coach-img');
+      if (imgEl.getAttribute('src') !== 'img/bots/coach.jpg') imgEl.src = 'img/bots/coach.jpg';
       return;
     }
-    const m = G.moves[G.view - 1];
+    const i = G.view - 1;
+    const m = G.moves[i];
     if (!m) {
       if (G.view === 0 && G.moves.length) setCoach(null, 'Coach', 'Starting position. Use ▶ to replay the game.', '');
       return;
     }
-    const c = E.CLASSES[m.review.cls];
+    const r = rev(i);
+    const c = E.CLASSES[r.cls];
     const who = G.mode === 'bot' ? (m.color === G.human ? 'You' : G.bot.name) : COLOR_NAME[m.color];
     const article = /^[aeiou]/i.test(c.label) ? 'an' : 'a';
     const title = `<span class="coach-move">${sanHtml(m.color, m.san)}</span> is ${article} ${c.label.toLowerCase()} move`;
     let best = '';
-    if (m.review.best) {
-      const b = m.review.best;
-      best = `Best: <span class="coach-move">${b.type !== 'p' ? pc(b.color, b.type, 'fig') : FILES[b.from % 8]}x${sqName(b.to)}#</span> <span class="dim">(capture the king)</span>`;
+    if (r.best) {
+      const b = r.best;
+      const fig = b.type !== 'p' ? pc(b.color, b.type, 'fig') : (b.capture ? FILES[b.from % 8] : '');
+      best = `Best: <span class="coach-move">${fig}${b.capture ? 'x' : ''}${sqName(b.to)}${b.kingCapture ? '#' : ''}</span>${b.kingCapture ? ' <span class="dim">(capture the king)</span>' : ''}`;
     }
     const plain = (m.san.fig ? m.san.fig.toUpperCase() : '') + m.san.text;
-    setCoach(m.review.cls, title, `<b>${esc(who)}:</b> ${esc(m.review.text.replace('{SAN}', plain))}`, best);
+    setCoach(r.cls, title, `<b>${esc(who)}:</b> ${esc(r.text.replace('{SAN}', plain))}`, best, null, reveal !== undefined ? !!reveal : true);
   }
 
   // ---------------------------------------------------------------------------
@@ -616,10 +861,10 @@
     if (!m.illegal) return 'Boring Normal Opening (how dare you)';
     if (m.captured) return m.captured.type === 'q' ? 'Queen Snatch Attack' : 'Smash-and-Grab Variation';
     return {
-      p: 'Teleporting Pawn Opening',
+      p: 'Long-Jump Pawn Opening',
       n: 'Knight Without Borders',
       b: "Bishop's Color Crisis",
-      r: 'Flying Rook Defense',
+      r: 'Crooked Rook Defense',
       q: "Queen's Express",
       k: "King's Walkabout",
     }[m.type];
@@ -627,17 +872,22 @@
 
   function moveHtml(m, i) {
     const showTag = settings.coach && !(G.coachTyping && i === G.moves.length - 1);
-    const c = E.CLASSES[m.review.cls];
-    const tag = showTag && m.review.cls !== 'ok' ? `<span class="tag" style="background:${c.color}" title="${c.label}">${c.symbol}</span>` : '';
-    const cur = i === G.view - 1 ? ' cur' : '';
-    return `<span class="mv${cur}" data-i="${i}" title="${COLOR_NAME[m.color]} ${NAMES[m.type]} ${sqName(m.from)} → ${sqName(m.to)}${showTag ? ' · ' + c.label : ''}">${sanHtml(m.color, m.san)}${tag}</span>`;
+    let tag = '', label = '';
+    if (showTag) {
+      const r = rev(i);
+      const c = E.CLASSES[r.cls];
+      label = ' · ' + c.label;
+      if (r.cls !== 'ok') tag = `<span class="tag" style="background:${clsColor(r.cls)}${i === tagPopIdx ? ';animation:badgeIn 500ms var(--ease-spring) both' : ''}" title="${c.label}">${c.symbol}</span>`;
+    }
+    const cls = (i === G.view - 1 ? ' cur' : '') + (i === newMoveIdx ? ' new' : '');
+    return `<span class="mv${cls}" data-i="${i}" title="${COLOR_NAME[m.color]} ${NAMES[m.type]} ${sqName(m.from)} → ${sqName(m.to)}${label}">${sanHtml(m.color, m.san)}${tag}</span>`;
   }
 
   function renderMoves() {
     const el = $('#moves');
     $('#opening').innerHTML = `Opening: <b>${openingName()}</b>`;
     if (!G.moves.length) {
-      el.innerHTML = `<div class="moves-empty">${G.status === 'idle' ? 'Choose your opponent and press <b>Play</b>.' : 'No moves yet.<br/>Go on, move any piece anywhere. 😈'}</div>`;
+      el.innerHTML = `<div class="moves-empty">${G.status === 'idle' ? 'Choose your opponent and press <b>Play</b>.' : 'No moves yet.<br/>Any piece, any square, as long as the path is clear. 😈'}</div>`;
     } else {
       let html = '';
       for (let i = 0; i < G.moves.length; i += 2) {
@@ -652,6 +902,8 @@
       if (isLive()) el.scrollTop = el.scrollHeight;
       else { const c = $('.mv.cur', el); if (c) c.scrollIntoView({ block: 'nearest' }); }
     }
+    newMoveIdx = -1;
+    tagPopIdx = -1;
     const total = G.moves.length;
     const illegal = G.moves.filter((m) => m.illegal).length;
     const caps = G.moves.filter((m) => m.captured && !m.friendly).length;
@@ -690,8 +942,8 @@
     const up = row !== 0;
     const types = ['q', 'n', 'r', 'b'];
     promoEl.innerHTML = `<div class="promo-col ${up ? 'up' : ''}" style="left:${col * 12.5}%;${up ? 'bottom:0' : 'top:0'}">${types
-      .map((t) => `<button data-t="${t}">${pc(color, t)}</button>`)
-      .join('')}<button class="promo-x" data-t="x">✕</button></div>`;
+      .map((t) => `<button data-t="${t}" class="rip">${pc(color, t)}</button>`)
+      .join('')}<button class="promo-x rip" data-t="x">${icon('close')}</button></div>`;
     promoEl.hidden = false;
   }
 
@@ -720,11 +972,12 @@
   // Input: moving pieces
   // ---------------------------------------------------------------------------
   function settle(el, to) {
-    el.classList.add('noanim');
-    el.style.transform = sqTransform(to);
+    const tf = sqTransform(to);
+    el.getAnimations().forEach((a) => a.cancel());
+    el.style.transform = tf;
+    el._tf = tf;
+    el._pos = displayPos(to);
     el.classList.remove('dragging');
-    void el.offsetWidth;
-    el.classList.remove('noanim');
   }
 
   function tryMove(from, to, dragEl) {
@@ -735,13 +988,17 @@
       const el = dragEl || pieceEls.get(p.id);
       if (el) {
         if (dragEl) settle(el, to);
-        else el.style.transform = sqTransform(to);
+        else {
+          const tf = sqTransform(to);
+          if (motionOn() && el._pos) animateTo(el, el._tf, tf, el._pos, displayPos(to));
+          el.style.transform = tf; el._tf = tf; el._pos = displayPos(to);
+        }
       }
       showPromo(from, to, p.color);
       return;
     }
-    makeMove(from, to, p.type === 'p' && (to >> 3) === far ? 'q' : null);
     if (dragEl) settle(dragEl, to);
+    makeMove(from, to, p.type === 'p' && (to >> 3) === far ? 'q' : null);
   }
 
   function positionDrag(e) {
@@ -780,7 +1037,7 @@
     if (!isLive()) { setView(G.positions.length - 1); return; }
     if (G.status !== 'playing') { updateSquares(); return; }
 
-    // A piece is selected: tapping any reachable square moves there
+    // A piece is selected: tapping a reachable square moves there
     // (including your own pieces when friendly fire is on).
     if (selected !== null && sq !== selected && canMove(selected, sq)) {
       tryMove(selected, sq, null);
@@ -793,12 +1050,15 @@
       const wasSelected = selected === sq;
       selected = sq;
       const el = pieceEls.get(p.id);
+      el.getAnimations().forEach((a) => a.cancel());
       drag = { from: sq, el, wasSelected, moved: false, x: e.clientX, y: e.clientY };
       el.classList.add('dragging');
+      el.classList.remove('sel');
       positionDrag(e);
       hoverSq = sq;
       updateSquares();
     } else {
+      if (selected !== null && sq !== selected) refuse(selected, sq, pieceEls.get(G.board[selected].id));
       selected = null;
       updateSquares();
     }
@@ -807,12 +1067,12 @@
   window.addEventListener('pointermove', (e) => {
     if (!drag) return;
     positionDrag(e);
-    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
     const sq = squareFromPoint(e.clientX, e.clientY);
     if (sq !== hoverSq) {
       if (hoverSq !== null && hoverSq >= 0) squareEls[hoverSq].classList.remove('hover');
       hoverSq = sq;
-      if (sq >= 0) squareEls[sq].classList.add('hover');
+      if (sq >= 0 && drag.moved) squareEls[sq].classList.add('hover');
     }
   });
 
@@ -821,12 +1081,18 @@
     drag = null;
     if (hoverSq !== null && hoverSq >= 0) squareEls[hoverSq].classList.remove('hover');
     hoverSq = null;
-    const to = cancelled ? -1 : squareFromPoint(e.clientX, e.clientY);
+    const to = cancelled || !e ? -1 : squareFromPoint(e.clientX, e.clientY);
     if (to >= 0 && to !== d.from && canMove(d.from, to)) {
       tryMove(d.from, to, d.el);
     } else {
-      d.el.style.transform = sqTransform(d.from);
+      // Glide back home.
+      const home = sqTransform(d.from);
+      const cur = d.el.style.transform;
       d.el.classList.remove('dragging');
+      d.el.style.transform = home;
+      d.el._tf = home;
+      if (motionOn() && d.moved) d.el.animate([{ transform: cur }, { transform: home }], { duration: 260, easing: EASE });
+      if (to >= 0 && to !== d.from && d.moved) { refuse(d.from, to, d.el); selected = null; }
       if (to === d.from && d.wasSelected && !d.moved) selected = null;
     }
     updateSquares();
@@ -872,39 +1138,59 @@
   }, 100);
 
   // ---------------------------------------------------------------------------
-  // Modal (game over + review summary) / toast
+  // Dialogs, snackbar
   // ---------------------------------------------------------------------------
+  function openDialog(el) {
+    clearTimeout(el._closeT);
+    el.classList.remove('closing');
+    el.hidden = false;
+  }
+  function closeDialog(el, instant) {
+    if (!el || el.hidden) return;
+    if (instant || !motionOn()) { el.hidden = true; el.classList.remove('closing'); return; }
+    el.classList.add('closing');
+    clearTimeout(el._closeT);
+    el._closeT = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, 210);
+  }
+  $$('.scrim').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s) closeDialog(s); }));
+
   function reviewSummary() {
     const counts = { w: {}, b: {} };
     const score = { w: [], b: [] };
-    for (const m of G.moves) {
-      counts[m.color][m.review.cls] = (counts[m.color][m.review.cls] || 0) + 1;
-      score[m.color].push(E.CLASSES[m.review.cls].score);
-    }
-    const acc = (c) => (score[c].length ? (score[c].reduce((a, b) => a + b, 0) / score[c].length).toFixed(1) : '–');
-    let html = `<div class="rt-row rt-head"><span></span><span>${esc(playerInfo('w').name)}</span><span>${esc(playerInfo('b').name)}</span></div>`;
-    html += `<div class="rt-row rt-acc"><span>Accuracy</span><span>${acc('w')}</span><span>${acc('b')}</span></div>`;
-    for (const k of E.ORDER) {
-      const c = E.CLASSES[k];
-      html += `<div class="rt-row"><span><i class="cls-icon" style="background:${c.color}">${c.symbol}</i>${c.label}</span><span style="color:${c.color}">${counts.w[k] || 0}</span><span style="color:${c.color}">${counts.b[k] || 0}</span></div>`;
-    }
+    G.moves.forEach((m, i) => {
+      const r = rev(i);
+      counts[m.color][r.cls] = (counts[m.color][r.cls] || 0) + 1;
+      score[m.color].push(E.CLASSES[r.cls].score);
+    });
+    const accN = (c) => (score[c].length ? score[c].reduce((a, b) => a + b, 0) / score[c].length : -1);
+    const aw = accN('w'), ab = accN('b');
+    const fmt = (v) => (v < 0 ? '–' : v.toFixed(1));
+    let html = `<div class="rt-row rt-head" style="--i:0"><span></span><span>${esc(playerInfo('w').name)}</span><span>${esc(playerInfo('b').name)}</span></div>`;
+    html += `<div class="rt-row rt-acc" style="--i:1"><span>Accuracy</span><span><span class="acc${aw >= ab && aw >= 0 ? ' best' : ''}">${fmt(aw)}</span></span><span><span class="acc${ab > aw ? ' best' : ''}">${fmt(ab)}</span></span></div>`;
+    E.ORDER.forEach((k, i) => {
+      const c = E.CLASSES[k], col = clsColor(k);
+      html += `<div class="rt-row" style="--i:${i + 2}"><span><i class="cls-icon" style="background:${col}">${c.symbol}</i>${c.label}</span><span style="color:${col}">${counts.w[k] || 0}</span><span style="color:${col}">${counts.b[k] || 0}</span></div>`;
+    });
     return html;
   }
 
   function showModal() {
     if (!G.over) return;
     const { winner, reason } = G.over;
-    let title, icon, quote = '';
-    if (!winner) { title = 'Draw'; icon = '🤝'; }
+    let title, ic = 'trophy', kind = '', quote = '';
+    if (!winner) { title = 'Draw'; ic = 'handshake'; kind = 'draw'; }
     else if (G.mode === 'bot') {
       const youWon = winner === G.human;
-      title = youWon ? 'You Won!' : `${G.bot.name} Won`;
-      icon = youWon ? '🏆' : '💀';
+      title = youWon ? 'You won!' : `${G.bot.name} won`;
+      ic = youWon ? 'trophy' : 'skull';
+      kind = youWon ? '' : 'lose';
       quote = youWon ? G.bot.lose : G.bot.win;
-    } else { title = `${COLOR_NAME[winner]} Won!`; icon = '🏆'; }
+    } else title = `${COLOR_NAME[winner]} won!`;
     $('#modalTitle').textContent = title;
     $('#modalSub').textContent = reason;
-    $('.trophy').textContent = icon;
+    const iconEl = $('#modalIcon');
+    iconEl.className = 'result-icon ' + kind;
+    iconEl.innerHTML = icon(ic);
     const wi = playerInfo('w'), bi = playerInfo('b');
     setAvatar($('#modalAvW'), wi);
     setAvatar($('#modalAvB'), bi);
@@ -915,22 +1201,17 @@
     $('#modalQuote').hidden = !quote;
     $('#modalQuote').innerHTML = quote ? `<img src="${G.bot.img}" alt=""><span>“${esc(quote)}”</span>` : '';
     $('#reviewTable').hidden = !settings.coach || !G.moves.length;
-    $('#reviewTable').innerHTML = reviewSummary();
-    $('#modal').hidden = false;
+    $('#reviewTable').innerHTML = settings.coach && G.moves.length ? reviewSummary() : '';
+    openDialog($('#modal'));
   }
 
-  let toastTimer;
-  function toast(msg) {
-    let el = $('.toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'toast';
-      boardEl.appendChild(el);
-    }
+  let snackTimer;
+  function snackbar(msg) {
+    const el = $('#snackbar');
     el.textContent = msg;
-    el.style.opacity = 1;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { el.style.opacity = 0; }, 2200);
+    el.classList.add('show');
+    clearTimeout(snackTimer);
+    snackTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
   // ---------------------------------------------------------------------------
@@ -944,6 +1225,20 @@
       if (actx.state === 'suspended') actx.resume();
     } catch (_) { return; }
     const t = actx.currentTime;
+    if (type === 'nope') {
+      const o = actx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(180, t);
+      o.frequency.exponentialRampToValueAtTime(110, t + 0.12);
+      const g = actx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      o.connect(g).connect(actx.destination);
+      o.start(t);
+      o.stop(t + 0.18);
+      return;
+    }
     if (type === 'move' || type === 'capture') {
       const cap = type === 'capture';
       const len = cap ? 0.12 : 0.06;
@@ -991,22 +1286,45 @@
   // ---------------------------------------------------------------------------
   // Panel / settings UI
   // ---------------------------------------------------------------------------
+  function moveIndicator() {
+    const tab = $('.tab.active');
+    const ind = $('#tabIndicator');
+    if (!tab || !tab.offsetWidth) return;
+    const range = document.createRange();
+    range.selectNodeContents(tab);
+    const cr = range.getBoundingClientRect();
+    const pr = tab.parentNode.getBoundingClientRect();
+    const w = Math.max(24, cr.width);
+    ind.style.width = w + 'px';
+    ind.style.transform = `translateX(${cr.left - pr.left}px)`;
+  }
+
   function showTab(name) {
+    const was = $('.tab.active') && $('.tab.active').dataset.tab;
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('#tab-new').hidden = name !== 'new';
     $('#tab-moves').hidden = name !== 'moves';
+    $$('.rail-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === 'play'));
+    moveIndicator();
+    if (was !== name && motionOn()) {
+      const body = $('#tab-' + name);
+      body.classList.remove('enter'); void body.offsetWidth; body.classList.add('enter');
+    }
   }
   $$('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
 
-  $('#optBot').innerHTML = E.BOTS.map((b) => `<button class="bot" data-val="${b.id}" title="${esc(b.name)}"><img src="${b.img}" alt=""><span>${esc(b.name.split(' ').slice(-1)[0])}</span></button>`).join('');
-  $('#optSet').innerHTML = PIECE_SETS.map((s) => `<button class="set" data-val="${s.id}" title="${s.name}"><span class="set-prev"><img src="pieces/${s.id}/wN.svg" alt=""><img src="pieces/${s.id}/bQ.svg" alt=""></span><small>${s.name}</small></button>`).join('');
-  $('#lvlTicks').innerHTML = E.LEVELS.slice(1).map((l, i) => `<span>${i + 1}</span>`).join('');
+  $('#optBot').innerHTML = E.BOTS.map((b) => `<button class="bot rip" data-val="${b.id}" title="${esc(b.name)}"><span class="bot-av"><img src="${b.img}" alt=""><span class="bot-check">${icon('check')}</span></span><span>${esc(b.name.split(' ').slice(-1)[0])}</span></button>`).join('');
+  $('#optSet').innerHTML = PIECE_SETS.map((s) => `<button class="set rip" data-val="${s.id}" title="${s.name}"><span class="set-prev"><img src="pieces/${s.id}/wN.svg" alt=""><img src="pieces/${s.id}/bQ.svg" alt=""></span><small>${s.name}</small></button>`).join('');
+  $('#lvlTicks').innerHTML = E.LEVELS.slice(1).map((l, i) => `<span style="left:${(i / 9) * 100}%"></span>`).join('');
 
   function applyPieceSet() {
-    document.documentElement.className = 'set-' + settings.set;
+    const root = document.documentElement;
+    [...root.classList].filter((c) => c.startsWith('set-')).forEach((c) => root.classList.remove(c));
+    root.classList.add('set-' + settings.set);
     for (const c of ['w', 'b']) for (const t of ['K', 'Q', 'R', 'B', 'N', 'P']) new Image().src = `pieces/${settings.set}/${c}${t}.svg`;
   }
 
+  let lastHeroBot = null;
   function syncSettingsUI() {
     const seg = (id, key) => $$(`#${id} button`).forEach((b) => b.classList.toggle('on', String(settings[key]) === b.dataset.val));
     seg('optMode', 'mode');
@@ -1016,22 +1334,29 @@
     seg('optSet', 'set');
     $('#botOptions').hidden = settings.mode !== 'bot';
     const bot = E.BOTS.find((b) => b.id === settings.bot);
-    $('#botHeroImg').src = bot.img;
-    $('#botHero').style.setProperty('--accent', bot.accent);
-    $('#botHeroName').textContent = bot.name;
-    $('#botHeroTag').textContent = bot.tagline;
-    $('#botHeroIntro').textContent = bot.intro;
+    if (lastHeroBot !== bot.id) {
+      $('#botHeroImg').src = bot.img;
+      $('#botHeroName').textContent = bot.name;
+      $('#botHeroTag').textContent = bot.tagline;
+      $('#botHeroIntro').textContent = bot.intro;
+      if (lastHeroBot && motionOn()) { const h = $('#botHero'); h.classList.remove('swap'); void h.offsetWidth; h.classList.add('swap'); }
+      lastHeroBot = bot.id;
+    }
     const L = E.LEVELS[settings.level];
+    const p = (settings.level - 1) / 9;
     $('#optLevel').value = settings.level;
-    $('#optLevel').style.setProperty('--pct', ((settings.level - 1) / 9) * 100 + '%');
+    $('#levelSlider').style.setProperty('--p', p);
+    $$('#lvlTicks span').forEach((s, i) => s.classList.toggle('on', i < settings.level - 1));
+    $('#lvlValue').textContent = settings.level;
     $('#lvlReadout').innerHTML = `Level ${settings.level} · <b>${L.label}</b> · ${L.elo}`;
     $('#optTurns').checked = settings.turns;
-    $('#optTurns').closest('.toggle').hidden = settings.mode === 'bot';
+    $('#optTurns').closest('.list-item').hidden = settings.mode === 'bot';
     $('#optFriendly').checked = settings.friendly;
+    $('#optKnights').checked = settings.knights;
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
     $('#optSound').checked = settings.sound;
-    $('#playBtn').textContent = settings.mode === 'bot' ? `Play vs ${bot.name.split(' ').slice(-1)[0]}` : 'Play';
+    $('#playLabel').textContent = settings.mode === 'bot' ? `Play vs ${bot.name.split(' ').slice(-1)[0]}` : 'Play';
   }
 
   function onSettingsChanged() {
@@ -1054,9 +1379,14 @@
   bindSeg('optTime', 'time', true);
   bindSeg('optBot', 'bot');
   bindSeg('optSet', 'set');
-  $('#optLevel').addEventListener('input', (e) => { settings.level = Number(e.target.value); onSettingsChanged(); });
+  const slider = $('#levelSlider');
+  $('#optLevel').addEventListener('input', (e) => { settings.level = Number(e.target.value); saveSettings(); syncSettingsUI(); });
+  $('#optLevel').addEventListener('change', () => { if (G.status === 'idle') createGame('idle'); });
+  $('#optLevel').addEventListener('pointerdown', () => slider.classList.add('dragging'));
+  window.addEventListener('pointerup', () => slider.classList.remove('dragging'));
+  window.addEventListener('pointercancel', () => slider.classList.remove('dragging'));
 
-  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
+  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
     $(`#${id}`).addEventListener('change', (e) => {
       settings[key] = e.target.checked;
       saveSettings();
@@ -1065,9 +1395,9 @@
   });
 
   $('#playBtn').addEventListener('click', startGame);
-  $('#rematchBtn').addEventListener('click', startGame);
-  $('#newGameBtn2').addEventListener('click', () => { $('#modal').hidden = true; showTab('new'); });
-  $('#modalClose').addEventListener('click', () => { $('#modal').hidden = true; });
+  $('#rematchBtn').addEventListener('click', () => { closeDialog($('#modal'), true); startGame(); });
+  $('#newGameBtn2').addEventListener('click', () => { closeDialog($('#modal')); showTab('new'); });
+  $('#modalClose').addEventListener('click', () => closeDialog($('#modal')));
 
   $('#undoBtn').addEventListener('click', undo);
   $('#flipBtn').addEventListener('click', flip);
@@ -1081,9 +1411,9 @@
     if (G.status !== 'playing') return;
     const btn = $('#resignBtn');
     if (!resignArmed) {
-      btn.textContent = '✔?';
-      btn.style.background = '#ca3431';
-      btn.title = 'Click again to resign';
+      btn.classList.add('armed');
+      btn.title = 'Tap again to resign';
+      snackbar('Tap the flag again to resign.');
       resignArmed = setTimeout(disarmResign, 2500);
       return;
     }
@@ -1096,8 +1426,7 @@
     clearTimeout(resignArmed);
     resignArmed = null;
     const btn = $('#resignBtn');
-    btn.textContent = '🏳';
-    btn.style.background = '';
+    btn.classList.remove('armed');
     btn.title = 'Resign';
   }
 
@@ -1106,19 +1435,21 @@
     if (G.mode === 'bot') {
       const accept = G.level <= 3 && Math.random() < 0.5;
       if (accept) { endGame(null, 'by agreement'); return; }
-      toast(G.level >= 8 ? `${G.bot.name}: "A draw? I could take your king any second."` : `${G.bot.name} declined the draw.`);
+      snackbar(G.level >= 8 ? `${G.bot.name}: “A draw? Your king is one open line from doom.”` : `${G.bot.name} declined the draw.`);
       return;
     }
     cancelPromo();
     endGame(null, 'by agreement');
   });
 
-  $$('.nav-item').forEach((n) => n.addEventListener('click', () => {
-    if (n.dataset.nav === 'rules') $('#rules').hidden = false;
+  $$('[data-nav]').forEach((n) => n.addEventListener('click', () => {
+    const nav = n.dataset.nav;
+    if (nav === 'rules') openDialog($('#rules'));
+    else if (nav === 'theme') { syncThemeUI(); openDialog($('#themeDlg')); }
     else showTab(G.status === 'idle' ? 'new' : 'moves');
   }));
-  $('#rulesClose').addEventListener('click', () => { $('#rules').hidden = true; });
-  $('#rules').addEventListener('click', (e) => { if (e.target.id === 'rules') $('#rules').hidden = true; });
+  $('#rulesClose').addEventListener('click', () => closeDialog($('#rules')));
+  $('#themeClose').addEventListener('click', () => closeDialog($('#themeDlg')));
 
   $('#moves').addEventListener('click', (e) => {
     const mv = e.target.closest('.mv');
@@ -1129,40 +1460,117 @@
     flipped = !flipped;
     buildSquares();
     badgeEl._key = '';
-    renderAll(false);
+    renderAll(true); // pieces glide to their mirrored squares
   }
 
   window.addEventListener('keydown', (e) => {
-    if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (e.target.closest && e.target.closest('input[type=text], textarea')) return;
     if (e.key === 'ArrowLeft') { setView(G.view - 1); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { setView(G.view + 1); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { setView(0); e.preventDefault(); }
     else if (e.key === 'ArrowDown') { setView(G.positions.length - 1); e.preventDefault(); }
     else if (e.key === 'f' || e.key === 'F') flip();
-    else if (e.key === 'Escape') {
-      if (promoPending) cancelPromo();
-      else if (!$('#rules').hidden) $('#rules').hidden = true;
-      else if (!$('#modal').hidden) $('#modal').hidden = true;
-      else { selected = null; updateSquares(); }
-    }
+    else if (e.key === 'Escape') { if (!api.back()) { selected = null; updateSquares(); } }
   });
+
+  // ---------------------------------------------------------------------------
+  // Theme dialog (Material You)
+  // ---------------------------------------------------------------------------
+  function effectiveSeed() {
+    const s = T.state.seed;
+    return s === 'dynamic' && !T.hasDynamic() ? 'green' : s;
+  }
+  function syncThemeUI() {
+    const seeds = T.SEEDS.filter((s) => s.id !== 'dynamic' || T.hasDynamic());
+    const cur = effectiveSeed();
+    $('#optSeed').innerHTML = seeds.map((s) => {
+      const hex = s.id === 'dynamic' ? T.systemSeed() : s.hex;
+      const [a, b, c] = T.swatch(hex);
+      return `<button class="swatch${s.id === cur ? ' on' : ''}" data-val="${s.id}" title="${s.name}" aria-label="${s.name}"><span class="sw-in"><i style="background:${a}"></i><i style="background:${b}"></i><i style="background:${c}"></i></span>${s.id === 'dynamic' ? `<span class="sw-ico">${icon('wallpaper')}</span>` : ''}<span class="sw-check"><span>${icon('check')}</span></span></button>`;
+    }).join('');
+    const seed = T.SEEDS.find((s) => s.id === cur);
+    $('#seedName').textContent = seed ? '· ' + seed.name : '';
+    $$('#optThemeMode button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.mode));
+    $$('#optBoard button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.board));
+    $('#optMotion').checked = T.state.motion !== false;
+  }
+  $('#optSeed').addEventListener('click', (e) => { const b = e.target.closest('.swatch'); if (b) T.set('seed', b.dataset.val); });
+  $('#optThemeMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('mode', b.dataset.val); });
+  $('#optBoard').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('board', b.dataset.val); });
+  $('#optMotion').addEventListener('change', (e) => T.set('motion', e.target.checked));
+  T.onChange(() => {
+    if (!$('#themeDlg').hidden) {
+      // Keep the swatch morph animation: only toggle classes when the set of swatches is unchanged.
+      const cur = effectiveSeed();
+      $$('#optSeed .swatch').forEach((b) => b.classList.toggle('on', b.dataset.val === cur));
+      const seed = T.SEEDS.find((s) => s.id === cur);
+      $('#seedName').textContent = seed ? '· ' + seed.name : '';
+      $$('#optThemeMode button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.mode));
+      $$('#optBoard button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.board));
+    }
+    if (G) { badgeEl._key = ''; coachKey = ''; renderAll(false); }
+  });
+
+  // ---------------------------------------------------------------------------
+  // Material touches: ripples, shapes, top bar
+  // ---------------------------------------------------------------------------
+  document.addEventListener('pointerdown', (e) => {
+    const host = e.target.closest && e.target.closest('.rip');
+    if (!host || host.disabled || !motionOn()) return;
+    const r = host.getBoundingClientRect();
+    const size = Math.max(r.width, r.height) * 2.2;
+    const s = document.createElement('span');
+    s.className = 'ripple';
+    s.style.width = s.style.height = size + 'px';
+    s.style.left = e.clientX - r.left - size / 2 + 'px';
+    s.style.top = e.clientY - r.top - size / 2 + 'px';
+    host.appendChild(s);
+    const done = () => { s.classList.add('out'); setTimeout(() => s.remove(), 600); window.removeEventListener('pointerup', done); window.removeEventListener('pointercancel', done); };
+    window.addEventListener('pointerup', done);
+    window.addEventListener('pointercancel', done);
+  }, true);
+
+  // M3 shapes as polygons with equal point counts, so clip-path can morph between them.
+  (function shapes() {
+    const N = 90;
+    const poly = (fn) => 'polygon(' + Array.from({ length: N }, (_, i) => {
+      const t = (i / N) * Math.PI * 2;
+      const r = fn(t);
+      return `${(50 + r * Math.sin(t)).toFixed(2)}% ${(50 - r * Math.cos(t)).toFixed(2)}%`;
+    }).join(',') + ')';
+    document.documentElement.style.setProperty('--shape-circle', poly(() => 50));
+    document.documentElement.style.setProperty('--shape-cookie', poly((t) => 50 * (0.92 + 0.08 * Math.cos(9 * t))));
+  })();
+
+  window.addEventListener('scroll', () => { $('.topbar').classList.toggle('scrolled', window.scrollY > 4); }, { passive: true });
 
   // ---------------------------------------------------------------------------
   // Layout
   // ---------------------------------------------------------------------------
   function resize() {
     let size;
-    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity, (window.screen && screen.width) || Infinity);
-    if (vw <= 760) {
-      size = Math.min(vw - 12, Math.max(320, window.innerHeight - 150));
+    const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity);
+    if (vw < 900) {
+      size = Math.min(vw - 16, Math.max(300, window.innerHeight - 60 - 2 * 54 - 12));
     } else {
       const col = $('.board-col');
-      size = Math.min(window.innerHeight - 104 - 28, col.clientWidth - 36 - 30);
+      size = Math.min(window.innerHeight - 2 * 60 - 40, col.clientWidth - 32 - 30);
     }
     size = Math.max(240, Math.floor(size / 8) * 8);
     document.documentElement.style.setProperty('--board-size', size + 'px');
+    moveIndicator();
   }
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => { resize(); clearTimeout(resize._t); resize._t = setTimeout(logLayout, 400); });
+
+  /** Logs the on-screen geometry (used by the Android emulator test to find the board and Play button). */
+  function logLayout() {
+    const b = boardEl.getBoundingClientRect();
+    const p = $('#playBtn').getBoundingClientRect();
+    console.log('IC-LAYOUT ' + JSON.stringify({
+      dpr: window.devicePixelRatio, board: [b.left, b.top, b.width].map(Math.round),
+      play: p.width ? [Math.round(p.left + p.width / 2), Math.round(p.top + p.height / 2)] : null, scrollY: Math.round(window.scrollY),
+    }));
+  }
 
   // ---------------------------------------------------------------------------
   // Boot
@@ -1171,22 +1579,26 @@
   resize();
   syncSettingsUI();
   createGame('idle');
+  requestAnimationFrame(moveIndicator);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveIndicator);
+  setTimeout(logLayout, 800);
   console.log('IllegalChess ready ' + window.innerWidth + 'x' + window.innerHeight);
 
   // Exposed for debugging, tests and the Android app's back button.
-  window.IllegalChess = {
+  const api = {
     get state() { return G; },
     move: (from, to, promo) => makeMove(from, to, promo || null),
     start: startGame,
     undo,
+    logLayout,
     back() {
       if (promoPending) { cancelPromo(); return true; }
-      if (!$('#rules').hidden) { $('#rules').hidden = true; return true; }
-      if (!$('#modal').hidden) { $('#modal').hidden = true; return true; }
+      for (const id of ['#themeDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
       if (selected !== null) { selected = null; updateSquares(); return true; }
       if (!isLive()) { setView(G.positions.length - 1); return true; }
       if ($('#tab-new').hidden && G.status !== 'playing') { showTab('new'); return true; }
       return false;
     },
   };
+  window.IllegalChess = api;
 })();

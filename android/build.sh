@@ -26,7 +26,7 @@ mkdir -p "$OUT/compiled" "$OUT/classes" "$OUT/dex" "$OUT/assets/www"
 
 # 1. Bundle the web app
 cp "$ROOT/index.html" "$OUT/assets/www/"
-cp -r "$ROOT/css" "$ROOT/js" "$ROOT/pieces" "$ROOT/img" "$OUT/assets/www/"
+cp -r "$ROOT/css" "$ROOT/js" "$ROOT/pieces" "$ROOT/img" "$ROOT/fonts" "$OUT/assets/www/"
 
 # 2. Compile & link resources
 "$BT/aapt2" compile --dir "$AND/res" -o "$OUT/compiled/res.zip"

@@ -16,6 +16,15 @@ Each set keeps its original author's license:
 **Note:** the CC BY-NC-SA sets are **non-commercial only**. If you ever want to sell this game or
 put ads in it, switch the default to `chessnut` or `cburnett`, or remove the NC sets.
 
+## Material You (Material Design 3)
+
+| Asset | Source | License |
+| --- | --- | --- |
+| `js/m3color.js` (dynamic colour: HCT, tonal palettes, scheme generation) | bundled from Google's [material-color-utilities](https://github.com/material-foundation/material-color-utilities) | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| `fonts/roboto-flex.woff2` | [Roboto Flex](https://github.com/googlefonts/roboto-flex) by Google | [SIL Open Font License 1.1](https://openfontlicense.org) |
+| Inline UI icons in `index.html` | paths from [Material Symbols](https://github.com/google/material-design-icons) by Google | [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+
 ## Bot portraits, coach and app icon
 
-`img/bots/*.jpg` were generated with AI for this project. The app icon uses the Fresca knight (above).
+`img/bots/*.jpg` were generated with AI for this project. The logo and app icon (`img/logo.svg`,
+`android/res/`) combine an M3 "cookie" shape with the Fresca knight (above) and a "!?" badge.

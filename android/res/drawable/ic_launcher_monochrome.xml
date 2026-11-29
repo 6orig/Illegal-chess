@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="51.5" android:translateY="57.5" android:scaleX="0.052" android:scaleY="0.052">
+      <group android:translateX="-447" android:translateY="456">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M261-79q-26 0-43-17.63-17-17.62-17-42.37v-100q0-17.49 9-31.56T234-293l216-107v-98l-161 80q-11 5-23.07 8t-24.14 3q-28.79 0-54.57-15.04t-39.84-43.24Q134-490.66 136-519.33 138-548 154-571l133-197-44-65q-11-15-2-31t27-16h171q134 0 227.5 92.42T760-562v423q0 24.75-17.62 42.37Q724.75-79 700-79H261Z"/>
+      </group>
+    </group>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M61,37a10,10 0 1,0 20,0a10,10 0 1,0 -20,0ZM63,37a8,8 0 1,0 16,0a8,8 0 1,0 -16,0Z"/>
+    <group android:translateX="71" android:translateY="37.1" android:scaleX="0.012825" android:scaleY="0.012825">
+      <group android:translateX="-710" android:translateY="480"><path android:fillColor="#FFFFFFFF" android:pathData="M479.91-120q-28.91 0-49.41-20.59-20.5-20.59-20.5-49.5t20.59-49.41q20.59-20.5 49.5-20.5t49.41 20.59q20.5 20.59 20.5 49.5t-20.59 49.41q-20.59 20.5-49.5 20.5Zm0-240q-28.91 0-49.41-20.56Q410-401.13 410-430v-340q0-28.88 20.59-49.44t49.5-20.56q28.91 0 49.41 20.56Q550-798.88 550-770v340q0 28.87-20.59 49.44Q508.82-360 479.91-360Z"/></group>
+      <group android:translateX="-389" android:translateY="480"><path android:fillColor="#FFFFFFFF" android:pathData="M593-646.63q0-48.37-31.24-76.87Q530.52-752 479-752q-31.81 0-57.58 14.03T377-697q-11 16-29.5 20t-35.5-5q-19-11-23-27t8-35q30-46 77.62-71 47.62-25 104.38-25 94 0 151 52.24 57 52.23 57 136.76 0 46-20 85t-66 84q-37 35-50 55.72T534-379q-3 21-18 35t-34.8 14q-19.79 0-34-13.5Q433-357 433-375q0-34 18-66t55.36-66.22Q554-550 573.5-582t19.5-64.63ZM478.91-80Q450-80 429.5-100.59q-20.5-20.59-20.5-49.5t20.59-49.41q20.59-20.5 49.5-20.5t49.41 20.59q20.5 20.59 20.5 49.5t-20.59 49.41Q507.82-80 478.91-80Z"/></group>
+    </group>
+</vector>

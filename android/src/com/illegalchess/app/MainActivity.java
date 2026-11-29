@@ -2,13 +2,16 @@ package com.illegalchess.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.util.Log;
 import android.view.Window;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -26,7 +29,8 @@ public class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#302E2B"));
+        web.setBackgroundColor(getResources().getColor(R.color.bg));
+        web.addJavascriptInterface(new Bridge(), "AndroidBridge");
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setLongClickable(false);
         web.setHapticFeedbackEnabled(false);
@@ -59,6 +63,9 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 Log.i(TAG, "page loaded: " + url);
+                int[] loc = new int[2];
+                view.getLocationOnScreen(loc);
+                Log.i(TAG, "IC-WEBVIEW " + loc[0] + " " + loc[1] + " " + getResources().getDisplayMetrics().density);
             }
 
             @Override
@@ -79,6 +86,57 @@ public class MainActivity extends Activity {
         } else {
             web.loadUrl("file:///android_asset/www/index.html");
         }
+    }
+
+    /** Material You bridge: wallpaper colours, night mode and system bar tinting for the web UI. */
+    private class Bridge {
+        @JavascriptInterface
+        public String getSeed() {
+            if (Build.VERSION.SDK_INT >= 31) {
+                try {
+                    int c = getResources().getColor(android.R.color.system_accent1_500, getTheme());
+                    return String.format("#%06x", c & 0xFFFFFF);
+                } catch (Exception ignored) { }
+            }
+            return "";
+        }
+
+        @JavascriptInterface
+        public boolean isNightMode() {
+            int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return mode == Configuration.UI_MODE_NIGHT_YES;
+        }
+
+        @JavascriptInterface
+        public void setSystemBars(final String hex, final boolean light) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { applyBars(hex, light); }
+            });
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyBars(String hex, boolean light) {
+        int color;
+        try { color = Color.parseColor(hex); } catch (Exception e) { return; }
+        Window w = getWindow();
+        w.setStatusBarColor(color);
+        w.setNavigationBarColor(color);
+        web.setBackgroundColor(color);
+        if (Build.VERSION.SDK_INT >= 23) {
+            int flags = w.getDecorView().getSystemUiVisibility();
+            int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) lightFlags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            flags = light ? (flags | lightFlags) : (flags & ~lightFlags);
+            w.getDecorView().setSystemUiVisibility(flags);
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Night mode or wallpaper palette changed: let the web UI regenerate its scheme.
+        if (web != null) web.evaluateJavascript("window.IllegalTheme && window.IllegalTheme.refresh()", null);
     }
 
     /** Keep the app inside the WebView; send real web links to the browser. */

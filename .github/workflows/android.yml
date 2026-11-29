@@ -8,6 +8,7 @@ on:
       - 'js/**'
       - 'pieces/**'
       - 'img/**'
+      - 'fonts/**'
       - '.github/scripts/**'
       - 'android/**'
       - '.github/workflows/android.yml'

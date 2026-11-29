@@ -1,10 +1,13 @@
 /*
- * Illegal Chess engine: the AI opponent and the real-time move reviewer.
+ * Illegal Chess engine: movement rules, the AI opponent and the real-time move reviewer.
  *
- * In Illegal Chess every piece can move to every square, so the enemy king is
- * always one move away. The search below is a 1-ply evaluator with personality
- * and strength models layered on top: stronger bots "see" the king capture more
- * often and choose better moves when they don't.
+ * Movement: any piece may move to any square, BUT it travels in a straight line
+ * from its square to the target and cannot pass through other pieces. Every
+ * square the line crosses must be empty; to get past a piece you have to capture
+ * it first. Optionally (off by default) knights keep their classic L-shaped jump.
+ *
+ * AI: negamax + alpha-beta with iterative deepening in a time budget (depth 0–4) with personality
+ * and "human error" models layered on top.
  */
 (function () {
   'use strict';
@@ -15,22 +18,249 @@
   const sqName = (sq) => FILES[sq % 8] + (Math.floor(sq / 8) + 1);
   const other = (c) => (c === 'w' ? 'b' : 'w');
   const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const WIN = 100000;
+
+  // ---------------------------------------------------------------------------
+  // Paths: squares crossed by the straight line between two square centres.
+  // Exact for files, ranks and diagonals; for every other angle we take all
+  // squares the segment passes through (touching a corner doesn't count, just
+  // like a bishop slipping between two pieces).
+  // ---------------------------------------------------------------------------
+  const PATHS = new Array(4096);
+  function computePath(from, to) {
+    const x0 = (from % 8) + 0.5, y0 = (from >> 3) + 0.5;
+    const x1 = (to % 8) + 0.5, y1 = (to >> 3) + 0.5;
+    const dx = x1 - x0, dy = y1 - y0;
+    const ts = [0, 1];
+    if (dx) for (let k = Math.min(x0, x1) + 0.5; k < Math.max(x0, x1); k++) ts.push((k - x0) / dx);
+    if (dy) for (let k = Math.min(y0, y1) + 0.5; k < Math.max(y0, y1); k++) ts.push((k - y0) / dy);
+    ts.sort((a, b) => a - b);
+    const out = [];
+    for (let i = 0; i < ts.length - 1; i++) {
+      if (ts[i + 1] - ts[i] < 1e-9) continue;
+      const t = (ts[i] + ts[i + 1]) / 2;
+      const sq = Math.floor(y0 + dy * t) * 8 + Math.floor(x0 + dx * t);
+      if (sq !== from && sq !== to && out[out.length - 1] !== sq) out.push(sq);
+    }
+    return out;
+  }
+  for (let f = 0; f < 64; f++) for (let t = 0; t < 64; t++) PATHS[f * 64 + t] = f === t ? [] : computePath(f, t);
+
+  const isKnightJump = (from, to) => {
+    const ax = Math.abs((from % 8) - (to % 8)), ay = Math.abs((from >> 3) - (to >> 3));
+    return ax * ay === 2;
+  };
+
+  const DEFAULT_RULES = { friendly: true, knightJump: false };
+
+  /** Squares that block the move from -> to (empty array = path is clear). */
+  function blockers(board, from, to, rules) {
+    const p = board[from];
+    if (p && p.type === 'n' && (rules || DEFAULT_RULES).knightJump && isKnightJump(from, to)) return [];
+    return PATHS[from * 64 + to].filter((sq) => board[sq]);
+  }
+
+  function pathClear(board, from, to, rules) {
+    const p = board[from];
+    if (p && p.type === 'n' && rules.knightJump && isKnightJump(from, to)) return true;
+    const path = PATHS[from * 64 + to];
+    for (let i = 0; i < path.length; i++) if (board[path[i]]) return false;
+    return true;
+  }
+
+  /** Can the piece on `from` move to `to` under the rules (ignores whose turn it is)? */
+  function canReach(board, from, to, rules) {
+    rules = rules || DEFAULT_RULES;
+    if (from === to) return false;
+    const p = board[from], t = board[to];
+    if (!p) return false;
+    if (t && t.color === p.color && !rules.friendly) return false;
+    return pathClear(board, from, to, rules);
+  }
+
+  function generateMoves(board, color, rules) {
+    rules = rules || DEFAULT_RULES;
+    const moves = [];
+    for (let from = 0; from < 64; from++) {
+      const p = board[from];
+      if (!p || p.color !== color) continue;
+      for (let to = 0; to < 64; to++) {
+        if (to === from) continue;
+        const t = board[to];
+        if (t && t.color === color && (!rules.friendly || t.type === 'k')) continue; // never list "eat your own king"
+        if (pathClear(board, from, to, rules)) moves.push({ from, to });
+      }
+    }
+    return moves;
+  }
+
+  const findKing = (board, color) => {
+    for (let i = 0; i < 64; i++) { const p = board[i]; if (p && p.type === 'k' && p.color === color) return i; }
+    return -1;
+  };
+
+  /** All moves by `color` that capture the enemy king right now. */
+  function kingAttacks(board, color, rules) {
+    rules = rules || DEFAULT_RULES;
+    const k = findKing(board, other(color));
+    if (k < 0) return [];
+    const out = [];
+    for (let from = 0; from < 64; from++) {
+      const p = board[from];
+      if (p && p.color === color && pathClear(board, from, k, rules)) out.push({ from, to: k });
+    }
+    return out;
+  }
+  function canTakeKing(board, color, rules) {
+    const k = findKing(board, other(color));
+    if (k < 0) return false;
+    for (let from = 0; from < 64; from++) {
+      const p = board[from];
+      if (p && p.color === color && pathClear(board, from, k, rules)) return true;
+    }
+    return false;
+  }
+
+  const isPromotion = (p, to) => p.type === 'p' && (to >> 3) === (p.color === 'w' ? 7 : 0);
+  function applyMove(board, m) {
+    const b = board.slice();
+    const p = b[m.from];
+    b[m.to] = m.promo || isPromotion(p, m.to) ? { ...p, type: m.promo || 'q' } : p;
+    b[m.from] = null;
+    return b;
+  }
+
+  const centrality = (sq) => {
+    const f = sq % 8, r = sq >> 3;
+    return 3.5 - Math.max(Math.abs(f - 3.5), Math.abs(r - 3.5)); // 0 (edge) .. 3 (center)
+  };
+
+  function material(board, color) {
+    let s = 0;
+    for (const p of board) if (p && p.color === color) s += VALUE[p.type];
+    return s;
+  }
+
+  /** Static evaluation from `color`'s point of view (centipawn-ish). */
+  function evaluate(board, color, rules) {
+    let s = 0;
+    const kw = findKing(board, color), kb = findKing(board, other(color));
+    for (let i = 0; i < 64; i++) {
+      const p = board[i];
+      if (!p) continue;
+      const v = VALUE[p.type] * 100 + centrality(i) * 3;
+      s += p.color === color ? v : -v;
+    }
+    // King shelter: friendly neighbours around each king are worth a little.
+    const shelter = (k, c) => {
+      if (k < 0) return 0;
+      let n = 0;
+      const kx = k % 8, ky = k >> 3;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const x = kx + dx, y = ky + dy;
+        if ((dx || dy) && x >= 0 && x < 8 && y >= 0 && y < 8) { const q = board[y * 8 + x]; if (q && q.color === c) n++; }
+      }
+      return n * 12;
+    };
+    s += shelter(kw, color) - shelter(kb, other(color));
+    return s;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Search
+  // ---------------------------------------------------------------------------
+  function orderMoves(board, moves) {
+    for (const m of moves) {
+      const t = board[m.to], p = board[m.from];
+      m._o = t ? (t.color !== p.color ? 10 * VALUE[t.type] + 5 - VALUE[p.type] * 0.1 : -5) : 0;
+    }
+    return moves.sort((a, b) => b._o - a._o);
+  }
+
+  let nodes = 0;
+  let deadline = Infinity;
+  const ABORT = { aborted: true };
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+  function negamax(board, color, depth, alpha, beta, rules, ply) {
+    if ((++nodes & 1023) === 0 && now() > deadline) throw ABORT;
+    if (canTakeKing(board, color, rules)) return WIN - ply;
+    if (depth <= 0) return evaluate(board, color, rules);
+    const moves = orderMoves(board, generateMoves(board, color, rules));
+    if (!moves.length) return 0;
+    let best = -Infinity;
+    for (const m of moves) {
+      const s = -negamax(applyMove(board, m), other(color), depth - 1, -beta, -alpha, rules, ply + 1);
+      if (s > best) best = s;
+      if (s > alpha) alpha = s;
+      if (alpha >= beta) break;
+    }
+    return best;
+  }
+
+  /*
+   * Score every root move with a search of `depth` plies after it, using
+   * iterative deepening inside a time budget. Moves more than `margin`
+   * centipawns worse than the best are only bounded (alpha-beta cut), which is
+   * fine: they will never be picked.
+   */
+  function scoreRoot(board, color, depth, rules, moves, budgetMs, margin) {
+    moves = orderMoves(board, moves || generateMoves(board, color, rules));
+    margin = margin == null ? 150 : margin;
+    let result = moves.map((m) => {
+      const t = board[m.to];
+      return { m, s: t && t.type === 'k' && t.color !== color ? WIN : evaluate(applyMove(board, m), color, rules) };
+    });
+    const start = now();
+    deadline = start + (budgetMs || 300);
+    for (let d = 1; d <= depth; d++) {
+      nodes = 0;
+      const order = result.slice().sort((a, b) => b.s - a.s);
+      const next = [];
+      let bestS = -Infinity;
+      try {
+        for (const { m } of order) {
+          const t = board[m.to];
+          let s;
+          if (t && t.type === 'k' && t.color !== color) s = WIN;
+          else {
+            const alpha = bestS === -Infinity ? -Infinity : bestS - margin;
+            s = -negamax(applyMove(board, m), other(color), d, -Infinity, -alpha, rules, 1);
+          }
+          if (s > bestS) bestS = s;
+          next.push({ m, s });
+        }
+      } catch (e) {
+        if (e !== ABORT) throw e;
+        break; // keep the last fully completed depth
+      }
+      result = next;
+      if (bestS >= WIN - 10) break; // found a forced king capture
+    }
+    deadline = Infinity;
+    return result;
+  }
 
   // ---------------------------------------------------------------------------
   // Strength levels
   // ---------------------------------------------------------------------------
+  // seeKing   chance to notice an immediate king capture
+  // randomRate chance to just play a random (non-suicidal-looking) move
+  // depth     search depth after the candidate move (0 = greedy, 1 = protects its king, 2+ = sets traps)
+  // focus     chance to actually use that depth (otherwise it plays greedily)
+  // noise     random score jitter, in pawns
   const LEVELS = [
     null,
-    { elo: 150, label: 'Beginner', seeKing: 0.0, noise: 9, captureBlind: 0.7, randomRate: 0.85 },
-    { elo: 300, label: 'Beginner', seeKing: 0.02, noise: 8, captureBlind: 0.55, randomRate: 0.7 },
-    { elo: 500, label: 'Novice', seeKing: 0.05, noise: 6.5, captureBlind: 0.4, randomRate: 0.55 },
-    { elo: 700, label: 'Novice', seeKing: 0.1, noise: 5, captureBlind: 0.3, randomRate: 0.45 },
-    { elo: 900, label: 'Intermediate', seeKing: 0.18, noise: 4, captureBlind: 0.2, randomRate: 0.35 },
-    { elo: 1200, label: 'Intermediate', seeKing: 0.3, noise: 3, captureBlind: 0.12, randomRate: 0.25 },
-    { elo: 1500, label: 'Advanced', seeKing: 0.45, noise: 2, captureBlind: 0.06, randomRate: 0.15 },
-    { elo: 1800, label: 'Advanced', seeKing: 0.65, noise: 1.2, captureBlind: 0.02, randomRate: 0.08 },
-    { elo: 2200, label: 'Master', seeKing: 0.85, noise: 0.6, captureBlind: 0, randomRate: 0.03 },
-    { elo: 3000, label: 'Maximum', seeKing: 1.0, noise: 0.2, captureBlind: 0, randomRate: 0 },
+    { elo: 150, label: 'Beginner', seeKing: 0.3, randomRate: 0.6, depth: 0, focus: 0, noise: 4 },
+    { elo: 300, label: 'Beginner', seeKing: 0.45, randomRate: 0.45, depth: 1, focus: 0.1, noise: 3 },
+    { elo: 500, label: 'Novice', seeKing: 0.6, randomRate: 0.33, depth: 1, focus: 0.25, noise: 2.5 },
+    { elo: 700, label: 'Novice', seeKing: 0.7, randomRate: 0.24, depth: 1, focus: 0.4, noise: 2 },
+    { elo: 900, label: 'Intermediate', seeKing: 0.8, randomRate: 0.15, depth: 1, focus: 0.6, noise: 1.5 },
+    { elo: 1200, label: 'Intermediate', seeKing: 0.88, randomRate: 0.1, depth: 1, focus: 0.8, noise: 1 },
+    { elo: 1500, label: 'Advanced', seeKing: 0.94, randomRate: 0.05, depth: 2, focus: 0.8, noise: 0.7, budget: 250 },
+    { elo: 1800, label: 'Advanced', seeKing: 0.98, randomRate: 0.02, depth: 2, focus: 0.92, noise: 0.4, budget: 350 },
+    { elo: 2200, label: 'Master', seeKing: 1, randomRate: 0, depth: 3, focus: 1, noise: 0.2, budget: 500 },
+    { elo: 3000, label: 'Maximum', seeKing: 1, randomRate: 0, depth: 4, focus: 1, noise: 0.05, budget: 900 },
   ];
 
   // ---------------------------------------------------------------------------
@@ -46,7 +276,7 @@
     {
       id: 'pawnzilla', name: 'Pawnzilla', img: 'img/bots/pawnzilla.jpg', accent: '#e8761b',
       tagline: 'Loves pawns. LOVES them.',
-      intro: 'RAWR! My pawns teleport straight to your back rank!',
+      intro: 'RAWR! My pawns stomp straight to your back rank!',
       win: 'RAWR! Pawn power!', lose: 'Pawnzilla sad. Pawnzilla go home.',
     },
     {
@@ -63,42 +293,11 @@
     },
     {
       id: 'assassin', name: 'The Assassin', img: 'img/bots/assassin.jpg', accent: '#283a68',
-      tagline: 'Hunts kings. Sees them early.',
-      intro: 'I only need one move. Make yours count.',
+      tagline: 'Opens lines. Hunts kings.',
+      intro: 'One open line is all I need. Guard your king.',
       win: 'Target eliminated.', lose: 'Impossible... you struck first.',
     },
   ];
-
-  // ---------------------------------------------------------------------------
-  // Move generation & helpers
-  // ---------------------------------------------------------------------------
-  function generateMoves(board, color, friendly) {
-    const moves = [];
-    for (let from = 0; from < 64; from++) {
-      const p = board[from];
-      if (!p || p.color !== color) continue;
-      for (let to = 0; to < 64; to++) {
-        if (to === from) continue;
-        const t = board[to];
-        if (t && t.color === color && !friendly) continue;
-        moves.push({ from, to });
-      }
-    }
-    return moves;
-  }
-
-  const findKing = (board, color) => board.findIndex((p) => p && p.type === 'k' && p.color === color);
-  const isPromotion = (p, to) => p.type === 'p' && (to >> 3) === (p.color === 'w' ? 7 : 0);
-  const centrality = (sq) => {
-    const f = sq % 8, r = sq >> 3;
-    return 3.5 - Math.max(Math.abs(f - 3.5), Math.abs(r - 3.5)); // 0 (edge) .. 3 (center)
-  };
-
-  function material(board, color) {
-    let s = 0;
-    for (const p of board) if (p && p.color === color) s += VALUE[p.type];
-    return s;
-  }
 
   // ---------------------------------------------------------------------------
   // AI: choose a move
@@ -107,89 +306,90 @@
     const bot = opts.bot || 'chaos';
     const levelNum = Math.max(1, Math.min(10, opts.level || 5));
     const L = LEVELS[levelNum];
-    const friendly = !!opts.friendly;
-    const moves = generateMoves(board, color, friendly);
+    const rules = { friendly: !!opts.friendly, knightJump: !!opts.knightJump };
+    const moves = generateMoves(board, color, rules);
     if (!moves.length) return null;
-    const enemyKing = findKing(board, other(color));
+    const finish = (m) => ({ from: m.from, to: m.to, promo: isPromotion(board[m.from], m.to) ? (bot === 'chaos' ? rand(['q', 'r', 'b', 'n']) : bot === 'pawnzilla' && Math.random() < 0.3 ? 'n' : 'q') : null });
 
     // 1. King capture — if the bot notices it.
     let seeKing = L.seeKing;
-    if (bot === 'assassin') seeKing = LEVELS[Math.min(10, levelNum + 2)].seeKing;
-    if (bot === 'chaos') seeKing *= 0.6;
-    if (enemyKing >= 0 && Math.random() < seeKing) {
-      const kills = moves.filter((m) => m.to === enemyKing);
-      // Humiliate: use the cheapest piece available.
-      const cheapest = Math.min(...kills.map((m) => VALUE[board[m.from].type] + (board[m.from].type === 'k' ? 50 : 0)));
-      const pick = rand(kills.filter((m) => VALUE[board[m.from].type] + (board[m.from].type === 'k' ? 50 : 0) === cheapest));
-      return { ...pick, promo: isPromotion(board[pick.from], pick.to) ? 'q' : null };
+    if (bot === 'assassin') seeKing = Math.min(1, seeKing + 0.2);
+    if (bot === 'chaos') seeKing *= 0.75;
+    const kills = kingAttacks(board, color, rules);
+    if (kills.length && Math.random() < seeKing) {
+      const cost = (m) => VALUE[board[m.from].type] + (board[m.from].type === 'k' ? 50 : 0);
+      const cheapest = Math.min(...kills.map(cost));
+      return finish(rand(kills.filter((m) => cost(m) === cheapest)));
     }
 
     // 2. Personality urges and plain random moves (weaker bots do this a lot).
-    const candidates = moves.filter((m) => m.to !== enemyKing && !(board[m.to] && board[m.to].color === color && board[m.to].type === 'k'));
-    if (!candidates.length) return null;
-    const finish = (m) => ({ ...m, promo: isPromotion(board[m.from], m.to) ? (bot === 'chaos' ? rand(['q', 'r', 'b', 'n']) : 'q') : null });
-    if (bot === 'fiona' && friendly && Math.random() < 0.35) {
-      const snacks = candidates.filter((m) => board[m.to] && board[m.to].color === color);
+    const own = (m) => board[m.to] && board[m.to].color === color;
+    const noKing = moves.filter((m) => !(board[m.to] && board[m.to].type === 'k'));
+    const pool0 = noKing.length ? noKing : moves;
+    if (bot === 'fiona' && rules.friendly && Math.random() < 0.3) {
+      const snacks = pool0.filter(own);
       if (snacks.length) {
         const pawnSnacks = snacks.filter((m) => board[m.to].type === 'p');
         return finish(rand(pawnSnacks.length && Math.random() < 0.7 ? pawnSnacks : snacks));
       }
     }
-    if (bot === 'pawnzilla' && Math.random() < 0.3) {
-      const pawnMoves = candidates.filter((m) => board[m.from].type === 'p' && !(board[m.to] && board[m.to].color === color));
-      if (pawnMoves.length) return finish(rand(pawnMoves));
-    }
-    if (bot === 'queenbee' && Math.random() < 0.3) {
-      const qMoves = candidates.filter((m) => board[m.from].type === 'q' && !(board[m.to] && board[m.to].color === color));
-      if (qMoves.length) return finish(rand(qMoves));
-    }
-    const randomRate = bot === 'chaos' ? Math.max(0.6, L.randomRate) : L.randomRate;
+    const randomRate = bot === 'chaos' ? Math.max(0.5, L.randomRate) : L.randomRate;
     if (Math.random() < randomRate) {
-      const pool = candidates.filter((m) => !(board[m.to] && board[m.to].color === color)) ;
-      return finish(rand(pool.length ? pool : candidates));
+      const pool = pool0.filter((m) => !own(m));
+      return finish(rand(pool.length ? pool : pool0));
     }
 
-    // 3. Otherwise score every move (the king capture is "not seen").
-    const blindToCaptures = Math.random() < L.captureBlind;
+    // 3. Search.
+    let depth = Math.random() < L.focus ? L.depth : 0;
+    if (bot === 'assassin' && depth < 1 && levelNum >= 3) depth = 1;
+    const margin = Math.max(60, L.noise * 200 + (bot === 'chaos' ? 300 : 120));
+    const scored = scoreRoot(board, color, depth, rules, pool0, L.budget || 150, margin);
+    const enemyKing = findKing(board, other(color));
     let best = null, bestScore = -Infinity;
-    for (const m of moves) {
-      if (m.to === enemyKing) continue;
+    for (const { m, s: raw } of scored) {
       const p = board[m.from], t = board[m.to];
-      let s = 0;
-      if (t && t.color !== color) s += blindToCaptures ? 0 : VALUE[t.type] * 1.2;
-      if (t && t.color === color) {
-        if (t.type === 'k') continue; // never capture your own king
-        s -= bot === 'fiona' ? VALUE[t.type] * 0.15 - 2.2 : VALUE[t.type] * 1.3 + 1;
-      }
-      if (isPromotion(p, m.to)) s += 7;
-      s += centrality(m.to) * 0.12 - centrality(m.from) * 0.05;
-      if (p.type === 'k') s -= 0.6; // keep the king home-ish
-      // Personalities
+      let s = raw / 100; // pawns
+      if (Math.abs(raw) > WIN / 2) s = raw > 0 ? 500 + raw / 1000 : -500 + raw / 1000;
       switch (bot) {
         case 'pawnzilla':
-          if (p.type === 'p') s += 2.2 + (isPromotion(p, m.to) ? 4 : 0);
+          if (p.type === 'p') s += 1.6 + (isPromotion(p, m.to) ? 3 : 0);
           break;
         case 'queenbee':
-          if (p.type === 'q') s += 1.8 + (t && t.color !== color ? VALUE[t.type] * 0.4 : 0);
+          if (p.type === 'q') s += 1.4;
+          break;
+        case 'fiona':
+          if (t && t.color === color) s += 1.8;
           break;
         case 'assassin':
           if (enemyKing >= 0) {
             const d = Math.max(Math.abs((m.to % 8) - (enemyKing % 8)), Math.abs((m.to >> 3) - (enemyKing >> 3)));
-            if (d === 1) s += 0.8;
+            s += (7 - d) * 0.08;
           }
           break;
         case 'chaos':
-          s *= 0.4;
+          if (Math.abs(s) < 400) s *= 0.4;
           break;
       }
-      const noise = L.noise * (bot === 'chaos' ? 2.5 : 1);
+      if (p.type === 'k' && Math.abs(s) < 400) s -= 0.3; // keep the king home-ish
+      const noise = L.noise * (bot === 'chaos' ? 2 : 1);
       s += (Math.random() - 0.5) * noise * 2;
       if (s > bestScore) { bestScore = s; best = m; }
     }
-    if (!best) best = rand(moves);
-    let promo = null;
-    if (isPromotion(board[best.from], best.to)) promo = bot === 'chaos' ? rand(['q', 'r', 'b', 'n']) : bot === 'pawnzilla' && Math.random() < 0.3 ? 'n' : 'q';
-    return { ...best, promo };
+    return finish(best || rand(pool0));
+  }
+
+  /** The engine's honest best move (used by the coach). */
+  function bestMove(board, color, rules, depth) {
+    const kills = kingAttacks(board, color, rules);
+    if (kills.length) {
+      const cost = (m) => VALUE[board[m.from].type] + (board[m.from].type === 'k' ? 50 : 0);
+      return kills.sort((a, b) => cost(a) - cost(b))[0];
+    }
+    const moves = generateMoves(board, color, rules).filter((m) => !(board[m.to] && board[m.to].type === 'k'));
+    if (!moves.length) return null;
+    const scored = scoreRoot(board, color, depth == null ? 1 : depth, rules, moves, 120, 0);
+    scored.sort((a, b) => b.s - a.s);
+    return { ...scored[0].m, score: scored[0].s };
   }
 
   // ---------------------------------------------------------------------------
@@ -208,27 +408,54 @@
   const LINES = {
     brilliant: [
       '{SAN} captures the king. Game over, and the coach is crying happy tears.',
-      'Regicide! {SAN} is the best move on the board. Always was.',
-      'You found it! The king was there for the taking and you took it.',
+      'Regicide! {SAN} is the best move on the board.',
+      'You found it! The path was open and you took the king.',
+    ],
+    forcedSac: [
+      'Brilliant sacrifice! You gave up your {captured} and now nothing can save the king.',
+      'Brilliant! That opens an unstoppable line to the king.',
+    ],
+    forced: [
+      'Great move! The king is attacked and there is no way to block or escape.',
+      'Great! Every defence fails. The king falls next move.',
     ],
     great: [
-      'Great! You snatched the {captured}. (Psst... the king was up for grabs too.)',
-      'Huge grab! The {captured} is gone. Next time, think even bigger: the king.',
+      'Great! You snatched the {captured}.',
+      'Huge grab! The {captured} is gone.',
     ],
     good: [
       'Good move. The {captured} has left the building.',
-      'Solid. Free {captured}! Although... the king was free too.',
-      'Nice promotion! Your pawn moved up in the world.',
+      'Solid. Free {captured}!',
+    ],
+    promo: ['Nice promotion! Your pawn moved up in the world.'],
+    threat: [
+      'Good. You opened a line to the king. They must block it or run!',
+      'Good. Your {piece} now eyes the king. Pressure!',
+    ],
+    openLine: [
+      'Good. You sacrificed your own {captured} to open a line to the king. Spicy.',
     ],
     ok: [
-      'OK. A pawn is a pawn. But the king was right there!',
-      'Fine. You took a pawn. The king is slightly disappointed in you.',
+      'OK. A pawn is a pawn.',
+      'Fine. A pawn for your trouble.',
+    ],
+    quiet: [
+      'OK. A quiet move. Your king is safe for now.',
+      'OK. Nothing fancy, nothing hanging.',
+      'OK. Repositioning the {piece}.',
     ],
     miss: [
-      'Miss! Any piece could have captured the king. Any. Piece.',
-      'Missed win. The enemy king was one move away (as always).',
-      'You moved your {piece} to {to}. The king thanks you for sparing it.',
-      'Miss. Pro tip: drag literally anything onto the enemy king.',
+      'Miss! The line to the king was wide open.',
+      'Missed win! You could have captured the king.',
+      'Miss. The king was right there, with nothing in the way.',
+    ],
+    missMate: [
+      'Miss. You had a move that left the king with no defence.',
+    ],
+    hang: [
+      'Blunder! Now your king can be captured. Block the line next time.',
+      'Blunder?? That opens a line straight to your own king.',
+      'Blunder! You left your king wide open.',
     ],
     blunder: [
       'Blunder! You captured your own {captured}. Bold. Wrong, but bold.',
@@ -240,42 +467,68 @@
     ],
   };
 
-  function classify(boardBefore, move) {
+  /** Does `color` (to move next after `board`) have no way to stop the king capture? */
+  function isForcedWin(boardAfter, attacker, rules) {
+    if (!canTakeKing(boardAfter, attacker, rules)) return false;
+    const def = other(attacker);
+    const replies = generateMoves(boardAfter, def, rules);
+    for (const r of replies) {
+      const t = boardAfter[r.to];
+      if (t && t.type === 'k' && t.color === attacker) return false; // they win first
+      if (!canTakeKing(applyMove(boardAfter, r), attacker, rules)) return false;
+    }
+    return true;
+  }
+
+  function classify(boardBefore, move, rules) {
+    rules = rules || DEFAULT_RULES;
     const mover = boardBefore[move.from];
     const t = boardBefore[move.to];
-    const enemyKing = findKing(boardBefore, other(mover.color));
+    const S = mover.color, O = other(S);
+    const after = applyMove(boardBefore, move);
+    const couldTakeKing = kingAttacks(boardBefore, S, rules);
     let cls, key;
-    if (t && t.color !== mover.color && t.type === 'k') cls = key = 'brilliant';
-    else if (t && t.color === mover.color) { cls = 'blunder'; key = t.type === 'k' ? 'selfKing' : 'blunder'; }
-    else if (t && t.type === 'q') cls = key = 'great';
-    else if (t && VALUE[t.type] >= 3) cls = key = 'good';
-    else if (move.promo || isPromotion(mover, move.to)) { cls = 'good'; key = 'promo'; }
-    else if (t) cls = key = 'ok';
-    else if (enemyKing >= 0) cls = key = 'miss';
-    else cls = key = 'ok';
 
-    let lines = LINES[key];
-    if (key === 'good') lines = lines.slice(0, 2);
-    if (key === 'promo') lines = [LINES.good[2]];
-    const text = rand(lines)
+    if (t && t.color !== S && t.type === 'k') { cls = 'brilliant'; key = 'brilliant'; }
+    else if (t && t.color === S && t.type === 'k') { cls = 'blunder'; key = 'selfKing'; }
+    else {
+      const hangs = canTakeKing(after, O, rules);
+      const friendly = !!t && t.color === S;
+      if (couldTakeKing.length) { cls = hangs ? 'blunder' : 'miss'; key = 'miss'; }
+      else if (hangs) { cls = 'blunder'; key = 'hang'; }
+      else {
+        const forced = isForcedWin(after, S, rules);
+        const threat = forced || canTakeKing(after, S, rules);
+        if (forced) { cls = friendly ? 'brilliant' : 'great'; key = friendly ? 'forcedSac' : 'forced'; }
+        else if (friendly) { cls = threat ? 'good' : 'blunder'; key = threat ? 'openLine' : 'blunder'; }
+        else if (t && t.type === 'q') { cls = 'great'; key = 'great'; }
+        else if (t && VALUE[t.type] >= 3) { cls = 'good'; key = 'good'; }
+        else if (move.promo || isPromotion(mover, move.to)) { cls = 'good'; key = 'promo'; }
+        else if (threat) { cls = 'good'; key = 'threat'; }
+        else if (t) { cls = 'ok'; key = 'ok'; }
+        else { cls = 'ok'; key = 'quiet'; }
+      }
+    }
+
+    const text = rand(LINES[key])
       .replace('{captured}', t ? NAMES[t.type] : '')
       .replace('{piece}', NAMES[mover.type])
       .replace('{to}', sqName(move.to));
 
-    // Best move: capture the king with the cheapest piece.
+    // Best move suggestion for the weaker classes.
     let best = null;
-    if (enemyKing >= 0 && cls !== 'brilliant') {
-      let bestFrom = -1, bestVal = Infinity;
-      boardBefore.forEach((p, sq) => {
-        if (p && p.color === mover.color) {
-          const v = VALUE[p.type] + (p.type === 'k' ? 50 : 0);
-          if (v < bestVal) { bestVal = v; bestFrom = sq; }
-        }
-      });
-      if (bestFrom >= 0) best = { from: bestFrom, to: enemyKing, type: boardBefore[bestFrom].type, color: mover.color };
+    if (cls === 'miss' || cls === 'blunder') {
+      const b = bestMove(boardBefore, S, rules, 1);
+      if (b && !(b.from === move.from && b.to === move.to)) {
+        const bt = boardBefore[b.to];
+        best = { from: b.from, to: b.to, type: boardBefore[b.from].type, color: S, capture: !!bt, kingCapture: !!bt && bt.type === 'k' && bt.color === O };
+      }
     }
     return { cls, text, best };
   }
 
-  window.Engine = { LEVELS, BOTS, CLASSES, ORDER, VALUE, generateMoves, chooseMove, classify, material, findKing };
+  window.Engine = {
+    LEVELS, BOTS, CLASSES, ORDER, VALUE, PATHS,
+    generateMoves, canReach, blockers, kingAttacks, canTakeKing, chooseMove, bestMove, classify, material, findKing, applyMove,
+  };
 })();
