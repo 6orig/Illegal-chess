@@ -305,3 +305,9 @@ html.lite .floater:nth-child(n+7) { display: none; }
 }
 .player-bar.turn .avatar::after { opacity: 1; transform: scale(1); animation: turnRing 1.8s ease-in-out infinite; }
 @keyframes turnRing { 50% { transform: scale(1.08); opacity: .45; } }
+
+/* Weak hardware: smaller blur, and the home <-> game switch is a cheap opacity-only fade. */
+html.glass.lite { --glass-blur: blur(12px) saturate(1.5); }
+html.lite #app { transition: opacity 260ms linear; transform: none !important; }
+html.lite .home.leaving { animation: homeOutLite 260ms linear forwards; }
+@keyframes homeOutLite { to { opacity: 0; } }

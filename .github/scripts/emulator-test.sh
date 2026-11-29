@@ -60,7 +60,7 @@ step "0. Home"
 cap 0-home
 read -r HX HY < <(coords illegal)
 adb shell input tap $HX $HY
-sleep 3
+sleep 4
 board
 read -r PX PY < <(coords play)
 echo "play button at $PX,$PY"
@@ -84,12 +84,18 @@ sleep 3
 
 # --- Back to home, then Normal Chess vs Stockfish ---
 step "3. Back to home"
-adb shell input keyevent KEYCODE_BACK
-sleep 2.5
+# Back clears a selection first, then goes home; press until the home layout is reported.
+HOMEN=$(logs | grep -c '"home":{')
+for _ in 1 2 3 4; do
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2.5
+  [ "$(logs | grep -c '"home":{')" -gt "$HOMEN" ] && break
+done
+step "home reported: $(logs | grep -c '"home":{') (was $HOMEN)"
 cap 4-home-again
 read -r NX NY < <(coords normal)
 adb shell input tap $NX $NY
-sleep 3
+sleep 4
 board
 read -r PX PY < <(coords play)
 cap 5-normal-setup

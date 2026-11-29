@@ -1940,7 +1940,7 @@
     document.documentElement.classList.remove('at-home');
     if (!motionOn()) { homeEl.hidden = true; return; }
     homeEl.classList.add('leaving');
-    setTimeout(() => { homeEl.hidden = true; homeEl.classList.remove('leaving'); resize(); }, 520);
+    setTimeout(() => { homeEl.hidden = true; homeEl.classList.remove('leaving'); resize(); }, LITE ? 280 : 520);
   }
 
   function chooseVariant(v) {
