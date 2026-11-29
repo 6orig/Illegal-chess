@@ -1038,6 +1038,7 @@
   resize();
   syncSettingsUI();
   createGame('idle');
+  console.log('IllegalChess ready ' + window.innerWidth + 'x' + window.innerHeight);
 
   // Expose for debugging / tests
   window.IllegalChess = {

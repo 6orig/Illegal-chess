@@ -16,6 +16,8 @@ for y in range(int(H * 0.15), int(H * 0.8), 4):
     if len(xs) > W * 0.5:
         best = (min(xs), max(xs))
         break
+if best is None:
+    sys.exit(1)
 left, right = best
 size = right - left + 1
 col = left + 2

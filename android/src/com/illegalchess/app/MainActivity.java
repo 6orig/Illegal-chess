@@ -6,7 +6,10 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.util.Log;
 import android.view.Window;
+import android.webkit.ConsoleMessage;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -14,6 +17,7 @@ import android.webkit.WebViewClient;
 
 /** Hosts the Illegal Chess web app (bundled in assets/www) in a full-screen WebView. */
 public class MainActivity extends Activity {
+    private static final String TAG = "IllegalChess";
     private WebView web;
 
     @Override
@@ -43,7 +47,20 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setTextZoom(100);
 
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                Log.i(TAG, "console: " + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
+                return true;
+            }
+        });
+
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                Log.i(TAG, "page loaded: " + url);
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return openExternal(request.getUrl());

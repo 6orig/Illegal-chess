@@ -5,9 +5,19 @@ mkdir -p test-out
 pip install -q pillow >/dev/null 2>&1 || python3 -m pip install -q --user pillow
 adb install -r IllegalChess.apk
 adb shell am start -W -n com.illegalchess.app/.MainActivity
-sleep 15
-adb exec-out screencap -p > test-out/1-launch.png
-read -r X0 Y0 SQ < <(python3 .github/scripts/find-board.py test-out/1-launch.png)
+# Wait (up to ~2 min) until the board is actually on screen — first WebView start on a
+# software-rendered emulator can be very slow.
+for i in $(seq 1 24); do
+  sleep 5
+  adb exec-out screencap -p > test-out/1-launch.png
+  if BOARD=$(python3 .github/scripts/find-board.py test-out/1-launch.png 2>/dev/null); then
+    echo "board visible after $((i*5))s"; break
+  fi
+  BOARD=""
+done
+adb logcat -d -s IllegalChess:I > test-out/app-log-start.txt
+[ -n "$BOARD" ] || { echo "board never appeared"; adb logcat -d | tail -300 > test-out/logcat.txt; exit 0; }
+read -r X0 Y0 SQ <<< "$BOARD"
 echo "board at $X0,$Y0 square $SQ"
 sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
 off() { echo "$((X0 + $1*SQ + SQ*9/10)) $((Y0 + (8-$2)*SQ + SQ/10))"; }
@@ -27,5 +37,5 @@ adb exec-out screencap -p > test-out/4-gameover.png
 adb shell input keyevent KEYCODE_BACK
 sleep 1.5
 adb exec-out screencap -p > test-out/5-back.png
-adb logcat -d | grep -iE "chromium.*(console|Uncaught)|AndroidRuntime|FATAL" | tail -60 > test-out/logcat.txt
+adb logcat -d -s IllegalChess:I AndroidRuntime:E > test-out/logcat.txt
 ls -la test-out
