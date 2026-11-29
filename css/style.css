@@ -340,7 +340,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .logo { padding: 4px 6px; }
   .logo-text { display: inline; }
   .nav-item { padding: 8px 10px; }
-  .board-col { padding: 0 6px; justify-content: center; }
+  .board-col { flex: none; padding: 0 6px; justify-content: center; }
   .panel { width: auto; margin: 6px; height: auto; max-height: none; align-self: stretch; }
   .tab-body { overflow: visible; }
   .moves { max-height: 220px; }

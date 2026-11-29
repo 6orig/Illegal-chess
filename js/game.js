@@ -639,14 +639,24 @@
     if (p.type === 'p' && (to >> 3) === far) {
       const el = dragEl || pieceEls.get(p.id);
       if (el) {
+        if (dragEl) el.classList.add('noanim');
         el.style.transform = sqTransform(to);
-        if (dragEl) { void el.offsetWidth; el.classList.remove('dragging'); }
+        el.classList.remove('dragging');
+        void el.offsetWidth;
+        el.classList.remove('noanim');
       }
       showPromo(from, to, p.color);
       return;
     }
     makeMove(from, to, null);
-    if (dragEl) { void dragEl.offsetWidth; dragEl.classList.remove('dragging'); }
+    if (dragEl) {
+      // Snap the dropped piece onto its square (renderPieces skips pieces being dragged).
+      dragEl.classList.add('noanim');
+      dragEl.style.transform = sqTransform(to);
+      dragEl.classList.remove('dragging');
+      void dragEl.offsetWidth;
+      dragEl.classList.remove('noanim');
+    }
   }
 
   function positionDrag(e) {
