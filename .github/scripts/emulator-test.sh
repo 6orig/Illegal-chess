@@ -9,6 +9,9 @@ adb shell settings put system screen_off_timeout 1800000
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent 82
+# The slow software emulator often ANRs the *launcher*; hide those system dialogs so they can't cover the app.
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put secure anr_show_background 0
 sleep 2
 adb logcat -c
 adb shell am start -W -n com.illegalchess.app/.MainActivity
@@ -36,25 +39,39 @@ BOARD=$(logs | python3 .github/scripts/ui-coords.py board)
 read -r X0 Y0 SQ <<< "$BOARD"
 read -r PX PY < <(logs | python3 .github/scripts/ui-coords.py play)
 echo "board at $X0,$Y0 square $SQ; play button at $PX,$PY"
+# Dismiss any "X isn't responding" system dialog that still slipped through (Back = "Wait").
+clear_anr() {
+  for _ in 1 2 3; do
+    if adb shell dumpsys window | grep -q "Application Not Responding"; then
+      echo "ANR dialog on screen - dismissing"; adb shell input keyevent KEYCODE_BACK; sleep 1
+    else return; fi
+  done
+}
+clear_anr
 sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
 off() { echo "$((X0 + $1*SQ + SQ*8/10)) $((Y0 + (8-$2)*SQ + SQ*2/10))"; }
 # 0. Setup screen -> press "Play" (default: vs Chaos Carl, you are White)
 adb exec-out screencap -p > test-out/0-setup.png
+clear_anr
 adb shell input tap $PX $PY
 sleep 3
+clear_anr
 # 1. Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
 adb shell input tap $(sq 1 1); sleep 0.6; adb shell input tap $(sq 1 2)
 sleep 4
 adb exec-out screencap -p > test-out/1-blunder.png
+clear_anr
 # 2. Blocked: drag the g1 knight to f3 - the g2 pawn is in the way (no jumping) -> refused + snackbar
 adb shell input swipe $(sq 6 1) $(off 5 3) 500
 sleep 0.4
 adb exec-out screencap -p > test-out/2-blocked.png
 sleep 3
+clear_anr
 # 3. Legal drag: pawn d2 -> d4 (path d3 is clear)
 adb shell input swipe $(sq 3 2) $(off 3 4) 500
 sleep 4
 adb exec-out screencap -p > test-out/3-move.png
+clear_anr
 # 4. Royal self-destruction: queen d1 captures its own king on e1 -> game over
 adb shell input tap $(sq 3 1); sleep 0.6; adb shell input tap $(sq 4 1)
 sleep 4
