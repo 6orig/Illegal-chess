@@ -307,7 +307,14 @@ html.lite .floater:nth-child(n+7) { display: none; }
 @keyframes turnRing { 50% { transform: scale(1.08); opacity: .45; } }
 
 /* Weak hardware: smaller blur, and the home <-> game switch is a cheap opacity-only fade. */
-html.glass.lite { --glass-blur: blur(12px) saturate(1.5); }
+/* Weak hardware (and software-rendered emulators): no backdrop blur at all; denser frosted tint instead. */
+html.glass.lite {
+  --glass-blur: none;
+  --glass-bg: color-mix(in srgb, var(--md-surface) 82%, transparent);
+  --glass-bg-strong: color-mix(in srgb, var(--md-surface-container-high) 90%, transparent);
+}
+html.glass.lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html.lite .liquid-bg .blob { filter: blur(40px); }
 html.lite #app { transition: opacity 260ms linear; transform: none !important; }
 html.lite .home.leaving { animation: homeOutLite 260ms linear forwards; }
 @keyframes homeOutLite { to { opacity: 0; } }

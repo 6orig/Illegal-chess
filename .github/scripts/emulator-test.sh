@@ -49,6 +49,20 @@ clear_anr() {
   done
 }
 coords() { logs | python3 .github/scripts/ui-coords.py "$1"; }
+# wait_layout REGEX: wait (max ~30s) until a NEW IC-LAYOUT line matching REGEX is logged.
+nlay() { logs | grep 'IC-LAYOUT' | grep -cE "$1"; }
+wait_layout() {
+  local before=$2
+  for _ in $(seq 1 30); do
+    [ "$(nlay "$1")" -gt "$before" ] && return 0
+    sleep 1
+  done
+  step "timeout waiting for layout $1"; return 1
+}
+SETUP_RE='"play":\[[0-9]'
+GAME_RE='"home":null,.*"play":null'
+HOME_RE='"home":\{'
+
 # Re-read the board position (it moves when the home screen closes).
 board() { read -r X0 Y0 SQ <<< "$(coords board)"; echo "board at $X0,$Y0 square $SQ"; }
 sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
@@ -59,15 +73,15 @@ clear_anr
 step "0. Home"
 cap 0-home
 read -r HX HY < <(coords illegal)
-adb shell input tap $HX $HY
-sleep 4
+B=$(nlay "$SETUP_RE"); adb shell input tap $HX $HY
+wait_layout "$SETUP_RE" $B; sleep 1
 board
 read -r PX PY < <(coords play)
 echo "play button at $PX,$PY"
 cap 1-illegal-setup
 clear_anr
-adb shell input tap $PX $PY
-sleep 3
+B=$(nlay "$GAME_RE"); adb shell input tap $PX $PY
+wait_layout "$GAME_RE" $B; sleep 1.5
 board
 step "1. Friendly fire"
 # Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
@@ -94,19 +108,21 @@ done
 step "home reported: $(logs | grep -c '"home":{') (was $HOMEN)"
 cap 4-home-again
 read -r NX NY < <(coords normal)
-adb shell input tap $NX $NY
-sleep 4
+B=$(nlay "$SETUP_RE"); adb shell input tap $NX $NY
+wait_layout "$SETUP_RE" $B; sleep 1
 board
 read -r PX PY < <(coords play)
 cap 5-normal-setup
 clear_anr
 step "4. Normal: play vs Stockfish"
-adb shell input tap $PX $PY
-sleep 3
+B=$(nlay "$GAME_RE"); adb shell input tap $PX $PY
+wait_layout "$GAME_RE" $B; sleep 1.5
 board
 # 1. e4 (drag), then wait for Stockfish's reply and the coach
 adb shell input swipe $(sq 4 2) $(off 4 4) 500
-sleep 9
+for _ in $(seq 1 25); do logs | grep -q "IC-SF bestmove" && break; sleep 1; done
+step "after e4: $(logs | grep -c 'IC-SF bestmove') stockfish replies, $(logs | grep -c 'IC-SF review') reviews"
+sleep 2
 cap 6-normal-stockfish
 clear_anr
 step "5. Normal: illegal move refused"
