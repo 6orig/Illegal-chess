@@ -19,7 +19,7 @@
   ];
   const KEY = 'illegalchess-theme';
   const bridge = window.AndroidBridge || null;
-  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true };
+  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true };
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (_) { /* ignore */ }
 
@@ -96,6 +96,7 @@
     root.classList.toggle('dark', dark);
     root.classList.toggle('light', !dark);
     root.classList.toggle('reduce-motion', !state.motion || !!(rmq && rmq.matches));
+    root.classList.toggle('glass', state.glass !== false);
     root.style.colorScheme = dark ? 'dark' : 'light';
 
     const surface = s['--md-surface'];

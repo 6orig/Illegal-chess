@@ -14,6 +14,10 @@ import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,6 +25,9 @@ import android.webkit.WebViewClient;
 /** Hosts the Illegal Chess web app (bundled in assets/www) in a full-screen WebView. */
 public class MainActivity extends Activity {
     private static final String TAG = "IllegalChess";
+    /** The bundled web app is served from this virtual https origin (needed for Web Workers + WASM: Stockfish). */
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final String START_URL = "https://" + HOST + "/index.html";
     private WebView web;
 
     @Override
@@ -69,6 +76,17 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return serveAsset(request.getUrl());
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return serveAsset(Uri.parse(url));
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return openExternal(request.getUrl());
             }
@@ -84,7 +102,7 @@ public class MainActivity extends Activity {
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
-            web.loadUrl("file:///android_asset/www/index.html");
+            web.loadUrl(START_URL);
         }
     }
 
@@ -139,8 +157,45 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.IllegalTheme && window.IllegalTheme.refresh()", null);
     }
 
+    /** Serve files from assets/www for https://appassets.androidplatform.net/... */
+    private WebResourceResponse serveAsset(Uri uri) {
+        if (uri == null || !"https".equals(uri.getScheme()) || !HOST.equals(uri.getHost())) return null;
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || "/".equals(path)) path = "/index.html";
+        if (path.contains("..")) return null;
+        try {
+            InputStream in = getAssets().open("www" + path);
+            String mime = mimeFor(path);
+            boolean text = mime.startsWith("text/") || mime.endsWith("javascript") || mime.endsWith("json") || mime.endsWith("svg+xml");
+            WebResourceResponse r = new WebResourceResponse(mime, text ? "UTF-8" : null, in);
+            java.util.Map<String, String> h = new java.util.HashMap<>();
+            h.put("Cache-Control", "no-cache");
+            h.put("Access-Control-Allow-Origin", "*");
+            r.setResponseHeaders(h);
+            return r;
+        } catch (IOException e) {
+            Log.w(TAG, "missing asset: " + path);
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, new ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    private static String mimeFor(String path) {
+        String p = path.toLowerCase();
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "text/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".jpg") || p.endsWith(".jpeg")) return "image/jpeg";
+        if (p.endsWith(".woff2")) return "font/woff2";
+        if (p.endsWith(".json")) return "application/json";
+        return "application/octet-stream";
+    }
+
     /** Keep the app inside the WebView; send real web links to the browser. */
     private boolean openExternal(Uri uri) {
+        if (HOST.equals(uri.getHost())) return false;
         String scheme = uri.getScheme();
         if ("http".equals(scheme) || "https".equals(scheme)) {
             try {

@@ -16,6 +16,17 @@ Each set keeps its original author's license:
 **Note:** the CC BY-NC-SA sets are **non-commercial only**. If you ever want to sell this game or
 put ads in it, switch the default to `chessnut` or `cburnett`, or remove the NC sets.
 
+## Chess engine and rules
+
+| Asset | Source | License |
+| --- | --- | --- |
+| `js/sf/stockfish-19-lite-single.{js,wasm}` | [Stockfish 19](https://github.com/official-stockfish/Stockfish) compiled to WebAssembly by [stockfish.js](https://github.com/nmrugg/stockfish.js) (npm `stockfish@19.0.1`) | [GPL v3](js/sf/COPYING.txt) |
+| `js/vendor/chess.min.js` | [chess.js 1.4.0](https://github.com/jhlywa/chess.js) by Jeff Hlywa, bundled with esbuild | [BSD-2-Clause](https://github.com/jhlywa/chess.js/blob/master/LICENSE) |
+
+Stockfish is free software under the GPL v3. The complete source is available from the links above.
+If you distribute the APK, you must also offer that source (linking to the upstream repositories is the
+usual way).
+
 ## Material You (Material Design 3)
 
 | Asset | Source | License |
@@ -26,5 +37,5 @@ put ads in it, switch the default to `chessnut` or `cburnett`, or remove the NC 
 
 ## Bot portraits, coach and app icon
 
-`img/bots/*.jpg` were generated with AI for this project. The logo and app icon (`img/logo.svg`,
+`img/bots/*.jpg` (including the Stockfish robot fish) were generated with AI for this project. They are not the official Stockfish logo. The logo and app icon (`img/logo.svg`,
 `android/res/`) combine an M3 "cookie" shape with the Fresca knight (above) and a "!?" badge.

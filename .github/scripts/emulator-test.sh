@@ -40,10 +40,6 @@ sleep 2
 cap 1-launch
 logs > test-out/app-log-start.txt
 [ -n "$BOARD" ] || { echo "layout never reported"; adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityTaskManager:I > test-out/logcat.txt; exit 0; }
-BOARD=$(logs | python3 .github/scripts/ui-coords.py board)
-read -r X0 Y0 SQ <<< "$BOARD"
-read -r PX PY < <(logs | python3 .github/scripts/ui-coords.py play)
-echo "board at $X0,$Y0 square $SQ; play button at $PX,$PY"
 # Dismiss any "X isn't responding" system dialog that still slipped through (Back = "Wait").
 clear_anr() {
   for _ in 1 2 3; do
@@ -52,45 +48,72 @@ clear_anr() {
     else return; fi
   done
 }
-clear_anr
+coords() { logs | python3 .github/scripts/ui-coords.py "$1"; }
+# Re-read the board position (it moves when the home screen closes).
+board() { read -r X0 Y0 SQ <<< "$(coords board)"; echo "board at $X0,$Y0 square $SQ"; }
 sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
 off() { echo "$((X0 + $1*SQ + SQ*8/10)) $((Y0 + (8-$2)*SQ + SQ*2/10))"; }
-step "0. Setup"
-# 0. Setup screen -> press "Play" (default: vs Chaos Carl, you are White)
-cap 0-setup
+clear_anr
+
+# --- Home screen: pick Illegal Chess ---
+step "0. Home"
+cap 0-home
+read -r HX HY < <(coords illegal)
+adb shell input tap $HX $HY
+sleep 3
+board
+read -r PX PY < <(coords play)
+echo "play button at $PX,$PY"
+cap 1-illegal-setup
 clear_anr
 adb shell input tap $PX $PY
 sleep 3
-clear_anr
-step "1. Friendly"
-# 1. Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
+board
+step "1. Friendly fire"
+# Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
 adb shell input tap $(sq 1 1); sleep 0.6; adb shell input tap $(sq 1 2)
 sleep 4
-cap 1-blunder
+cap 2-illegal-blunder
 clear_anr
 step "2. Blocked"
-# 2. Blocked: drag the g1 knight to f3 - the g2 pawn is in the way (no jumping) -> refused + snackbar
+# Blocked: drag the g1 knight to f3 - the g2 pawn is in the way (no jumping) -> refused + snackbar
 adb shell input swipe $(sq 6 1) $(off 5 3) 500
 sleep 0.4
-cap 2-blocked
+cap 3-illegal-blocked
 sleep 3
-clear_anr
-step "3. Legal"
-# 3. Legal drag: pawn d2 -> d4 (path d3 is clear)
-adb shell input swipe $(sq 3 2) $(off 3 4) 500
-sleep 4
-cap 3-move
-clear_anr
-step "4. Royal"
-# 4. Royal self-destruction: queen d1 captures its own king on e1 -> game over
-adb shell input tap $(sq 3 1); sleep 0.6; adb shell input tap $(sq 4 1)
-sleep 4
-cap 4-gameover
-step "5. Back"
-# 5. Back button closes the game-over dialog
+
+# --- Back to home, then Normal Chess vs Stockfish ---
+step "3. Back to home"
 adb shell input keyevent KEYCODE_BACK
-sleep 1.5
-cap 5-back
+sleep 2.5
+cap 4-home-again
+read -r NX NY < <(coords normal)
+adb shell input tap $NX $NY
+sleep 3
+board
+read -r PX PY < <(coords play)
+cap 5-normal-setup
+clear_anr
+step "4. Normal: play vs Stockfish"
+adb shell input tap $PX $PY
+sleep 3
+board
+# 1. e4 (drag), then wait for Stockfish's reply and the coach
+adb shell input swipe $(sq 4 2) $(off 4 4) 500
+sleep 9
+cap 6-normal-stockfish
+clear_anr
+step "5. Normal: illegal move refused"
+# Try an illegal move: bishop f1 -> f3 (bishops move diagonally) -> refused with a message
+adb shell input tap $(sq 5 1); sleep 0.6; adb shell input tap $(sq 5 3)
+sleep 0.5
+cap 7-normal-illegal
+sleep 2
+# 2. Nf3 and Stockfish's second reply
+adb shell input tap $(sq 6 1); sleep 0.6; adb shell input tap $(sq 5 3)
+sleep 9
+cap 8-normal-move2
 timeout 30 adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityManager:E > test-out/logcat.txt
+grep -c "IC-SF bestmove" test-out/logcat.txt && step "stockfish replied" || step "NO stockfish reply"
 step "done"
 ls -la test-out
