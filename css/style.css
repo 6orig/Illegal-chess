@@ -174,8 +174,9 @@ button:disabled { cursor: default; }
 .sq.sel::before { background: var(--sq-sel); }
 .sq.marked::before { background: color-mix(in srgb, var(--md-error) 55%, transparent); }
 .sq.hover::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 calc(var(--board-size) / 120) rgba(255,255,255,.75); border-radius: 4px; }
-.sq.danger { background-image: radial-gradient(circle, color-mix(in srgb, var(--md-error) 85%, transparent) 0%, color-mix(in srgb, var(--md-error) 50%, transparent) 40%, transparent 72%); animation: danger 1.2s var(--ease) infinite; }
-@keyframes danger { 50% { background-size: 112% 112%; } }
+.sq.danger::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, color-mix(in srgb, var(--md-error) 85%, transparent) 0%, color-mix(in srgb, var(--md-error) 50%, transparent) 40%, transparent 72%); animation: danger 1.2s var(--ease) infinite; }
+/* opacity/transform only, so the pulse runs on the compositor without repainting the board */
+@keyframes danger { 50% { opacity: .55; transform: scale(.88); } }
 .sq.blocked::before { animation: blocked 900ms var(--ease); }
 @keyframes blocked { 0%, 40% { background: color-mix(in srgb, var(--md-error) 75%, transparent); } 100% { background: transparent; } }
 .coord { position: absolute; font-size: calc(var(--board-size) / 48); font-weight: 700; pointer-events: none; z-index: 1; color: var(--coord-on-light); }
@@ -222,9 +223,9 @@ button:disabled { cursor: default; }
 @keyframes badgeIn { 0% { transform: scale(0) rotate(-120deg); } 100% { transform: scale(1) rotate(0); } }
 
 .fx { position: absolute; inset: 0; pointer-events: none; z-index: 12; }
-.spark { position: absolute; left: 0; top: 0; border-radius: 50%; will-change: transform, opacity; }
+.spark { position: absolute; left: 0; top: 0; border-radius: 50%; }
 .shock { position: absolute; border-radius: 50%; border: 3px solid currentColor; will-change: transform, opacity; }
-.confetti { position: fixed; top: -20px; width: 10px; height: 14px; border-radius: 3px; pointer-events: none; z-index: 200; will-change: transform; }
+.confetti { position: fixed; top: -20px; width: 10px; height: 14px; border-radius: 3px; pointer-events: none; z-index: 200; }
 
 .arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
 .arrows line { stroke: var(--arrow); }

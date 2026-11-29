@@ -33,6 +33,9 @@
   const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const motionOn = () => !T || T.motion;
+  // Fewer particles on weak hardware (low-end phones, software-rendered emulators).
+  const LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
+  const FX = LITE ? 0.45 : 1;
   const clsColor = (k) => (T && T.classColor(k)) || E.CLASSES[k].color;
   const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -515,6 +518,7 @@
   function burst(sq, color, n, power) {
     if (!motionOn()) return;
     const { x, y, s } = squareCenter(sq);
+    n = Math.max(4, Math.round(n * FX));
     for (let i = 0; i < n; i++) {
       const d = document.createElement('i');
       d.className = 'spark';
@@ -573,7 +577,7 @@
     const colors = ['--md-primary', '--md-tertiary', '--md-secondary', '--cls-brilliant', '--cls-great', '--md-primary-container', '--md-tertiary-container']
       .map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
     const W = window.innerWidth, H = window.innerHeight;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0, n = Math.round(90 * FX); i < n; i++) {
       const c = document.createElement('i');
       c.className = 'confetti';
       c.style.left = rand(0, W) + 'px';

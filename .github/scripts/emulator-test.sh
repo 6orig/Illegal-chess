@@ -4,6 +4,7 @@ set -x
 mkdir -p test-out
 step() { echo "$(date +%T) $*" >> test-out/progress.txt; }
 step "start"
+cap() { timeout 40 adb exec-out screencap -p > "test-out/$1.png" || step "screencap $1 timed out"; }
 
 adb install -r IllegalChess.apk
 # Keep the emulator awake and unlocked (a slow boot can outlast the screen timeout).
@@ -36,7 +37,7 @@ for i in $(seq 1 24); do
   fi
 done
 sleep 2
-adb exec-out screencap -p > test-out/1-launch.png
+cap 1-launch
 logs > test-out/app-log-start.txt
 [ -n "$BOARD" ] || { echo "layout never reported"; adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityTaskManager:I > test-out/logcat.txt; exit 0; }
 BOARD=$(logs | python3 .github/scripts/ui-coords.py board)
@@ -56,7 +57,7 @@ sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
 off() { echo "$((X0 + $1*SQ + SQ*8/10)) $((Y0 + (8-$2)*SQ + SQ*2/10))"; }
 step "0. Setup"
 # 0. Setup screen -> press "Play" (default: vs Chaos Carl, you are White)
-adb exec-out screencap -p > test-out/0-setup.png
+cap 0-setup
 clear_anr
 adb shell input tap $PX $PY
 sleep 3
@@ -65,30 +66,31 @@ step "1. Friendly"
 # 1. Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
 adb shell input tap $(sq 1 1); sleep 0.6; adb shell input tap $(sq 1 2)
 sleep 4
-adb exec-out screencap -p > test-out/1-blunder.png
+cap 1-blunder
 clear_anr
 step "2. Blocked"
 # 2. Blocked: drag the g1 knight to f3 - the g2 pawn is in the way (no jumping) -> refused + snackbar
 adb shell input swipe $(sq 6 1) $(off 5 3) 500
 sleep 0.4
-adb exec-out screencap -p > test-out/2-blocked.png
+cap 2-blocked
 sleep 3
 clear_anr
 step "3. Legal"
 # 3. Legal drag: pawn d2 -> d4 (path d3 is clear)
 adb shell input swipe $(sq 3 2) $(off 3 4) 500
 sleep 4
-adb exec-out screencap -p > test-out/3-move.png
+cap 3-move
 clear_anr
 step "4. Royal"
 # 4. Royal self-destruction: queen d1 captures its own king on e1 -> game over
 adb shell input tap $(sq 3 1); sleep 0.6; adb shell input tap $(sq 4 1)
 sleep 4
-adb exec-out screencap -p > test-out/4-gameover.png
+cap 4-gameover
 step "5. Back"
 # 5. Back button closes the game-over dialog
 adb shell input keyevent KEYCODE_BACK
 sleep 1.5
-adb exec-out screencap -p > test-out/5-back.png
-adb logcat -d -s IllegalChess:I AndroidRuntime:E > test-out/logcat.txt
+cap 5-back
+timeout 30 adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityManager:E > test-out/logcat.txt
+step "done"
 ls -la test-out
