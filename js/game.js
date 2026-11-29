@@ -1035,5 +1035,14 @@
     move: (from, to, promo) => { if (G.status === 'idle') startGame(); makeMove(from, to, promo || null); },
     start: startGame,
     undo,
+    // Used by the Android app's back button. Returns true if something was closed.
+    back() {
+      if (promoPending) { cancelPromo(); return true; }
+      if (!$('#rules').hidden) { $('#rules').hidden = true; return true; }
+      if (!$('#modal').hidden) { $('#modal').hidden = true; return true; }
+      if (selected !== null) { selected = null; updateSquares(); return true; }
+      if (!isLive()) { setView(G.positions.length - 1); return true; }
+      return false;
+    },
   };
 })();
