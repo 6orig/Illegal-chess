@@ -21,16 +21,16 @@
   // ---------------------------------------------------------------------------
   const LEVELS = [
     null,
-    { elo: 150, label: 'Beginner', seeKing: 0.0, noise: 9, captureBlind: 0.7 },
-    { elo: 300, label: 'Beginner', seeKing: 0.02, noise: 8, captureBlind: 0.55 },
-    { elo: 500, label: 'Novice', seeKing: 0.05, noise: 6.5, captureBlind: 0.4 },
-    { elo: 700, label: 'Novice', seeKing: 0.1, noise: 5, captureBlind: 0.3 },
-    { elo: 900, label: 'Intermediate', seeKing: 0.18, noise: 4, captureBlind: 0.2 },
-    { elo: 1200, label: 'Intermediate', seeKing: 0.3, noise: 3, captureBlind: 0.12 },
-    { elo: 1500, label: 'Advanced', seeKing: 0.45, noise: 2, captureBlind: 0.06 },
-    { elo: 1800, label: 'Advanced', seeKing: 0.65, noise: 1.2, captureBlind: 0.02 },
-    { elo: 2200, label: 'Master', seeKing: 0.85, noise: 0.6, captureBlind: 0 },
-    { elo: 3000, label: 'Maximum', seeKing: 1.0, noise: 0.2, captureBlind: 0 },
+    { elo: 150, label: 'Beginner', seeKing: 0.0, noise: 9, captureBlind: 0.7, randomRate: 0.85 },
+    { elo: 300, label: 'Beginner', seeKing: 0.02, noise: 8, captureBlind: 0.55, randomRate: 0.7 },
+    { elo: 500, label: 'Novice', seeKing: 0.05, noise: 6.5, captureBlind: 0.4, randomRate: 0.55 },
+    { elo: 700, label: 'Novice', seeKing: 0.1, noise: 5, captureBlind: 0.3, randomRate: 0.45 },
+    { elo: 900, label: 'Intermediate', seeKing: 0.18, noise: 4, captureBlind: 0.2, randomRate: 0.35 },
+    { elo: 1200, label: 'Intermediate', seeKing: 0.3, noise: 3, captureBlind: 0.12, randomRate: 0.25 },
+    { elo: 1500, label: 'Advanced', seeKing: 0.45, noise: 2, captureBlind: 0.06, randomRate: 0.15 },
+    { elo: 1800, label: 'Advanced', seeKing: 0.65, noise: 1.2, captureBlind: 0.02, randomRate: 0.08 },
+    { elo: 2200, label: 'Master', seeKing: 0.85, noise: 0.6, captureBlind: 0, randomRate: 0.03 },
+    { elo: 3000, label: 'Maximum', seeKing: 1.0, noise: 0.2, captureBlind: 0, randomRate: 0 },
   ];
 
   // ---------------------------------------------------------------------------
@@ -124,7 +124,32 @@
       return { ...pick, promo: isPromotion(board[pick.from], pick.to) ? 'q' : null };
     }
 
-    // 2. Otherwise score every move (the king capture is "not seen").
+    // 2. Personality urges and plain random moves (weaker bots do this a lot).
+    const candidates = moves.filter((m) => m.to !== enemyKing && !(board[m.to] && board[m.to].color === color && board[m.to].type === 'k'));
+    if (!candidates.length) return null;
+    const finish = (m) => ({ ...m, promo: isPromotion(board[m.from], m.to) ? (bot === 'chaos' ? rand(['q', 'r', 'b', 'n']) : 'q') : null });
+    if (bot === 'fiona' && friendly && Math.random() < 0.35) {
+      const snacks = candidates.filter((m) => board[m.to] && board[m.to].color === color);
+      if (snacks.length) {
+        const pawnSnacks = snacks.filter((m) => board[m.to].type === 'p');
+        return finish(rand(pawnSnacks.length && Math.random() < 0.7 ? pawnSnacks : snacks));
+      }
+    }
+    if (bot === 'pawnzilla' && Math.random() < 0.3) {
+      const pawnMoves = candidates.filter((m) => board[m.from].type === 'p' && !(board[m.to] && board[m.to].color === color));
+      if (pawnMoves.length) return finish(rand(pawnMoves));
+    }
+    if (bot === 'queenbee' && Math.random() < 0.3) {
+      const qMoves = candidates.filter((m) => board[m.from].type === 'q' && !(board[m.to] && board[m.to].color === color));
+      if (qMoves.length) return finish(rand(qMoves));
+    }
+    const randomRate = bot === 'chaos' ? Math.max(0.6, L.randomRate) : L.randomRate;
+    if (Math.random() < randomRate) {
+      const pool = candidates.filter((m) => !(board[m.to] && board[m.to].color === color)) ;
+      return finish(rand(pool.length ? pool : candidates));
+    }
+
+    // 3. Otherwise score every move (the king capture is "not seen").
     const blindToCaptures = Math.random() < L.captureBlind;
     let best = null, bestScore = -Infinity;
     for (const m of moves) {
