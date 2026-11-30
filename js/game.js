@@ -53,11 +53,13 @@
   const pc = (c, t, cls = '') => `<i class="pc pc-${c}${t}${cls ? ' ' + cls : ''}"></i>`;
   const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
-  const motionOn = () => !T || T.motion;
+  // Low budget mode (Settings → Performance): no motion, no particles, nothing extra on screen.
+  const lowBudget = () => document.documentElement.classList.contains('lowb');
+  const motionOn = () => (!T || T.motion) && !lowBudget();
   // Fewer particles on weak hardware (low-end phones, software-rendered emulators).
   // Graphics: Budget (static, no blur) / Balanced / Ultra, or Auto (Budget on weak hardware). Set by theme.js.
   let LITE = document.documentElement.classList.contains('lite');
-  let FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
+  let FX = lowBudget() ? 0 : LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
   const clsColor = (k) => (T && T.classColor(k)) || E.CLASSES[k].color;
   const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -93,6 +95,9 @@
   // Online games use the host's house rules on both devices.
   const rules = () => (G && G.rulesO ? G.rulesO : { friendly: !!settings.friendly, knightJump: !!settings.knights, spawn: settings.spawn !== false && (!G || (G.mode !== 'online' && G.mode !== 'puzzle')) });
   const SPAWN_TYPES = ['p', 'n', 'b', 'r', 'q']; // move.from = 64 + index means "spawned"
+  // Custom pieces from the piece editor (js/custom.js) join the spawn list after the standard ones.
+  const CUS = () => window.ICCustom || null;
+  const spawnTypes = () => (CUS() ? SPAWN_TYPES.concat(CUS().ids()) : SPAWN_TYPES);
 
   // --- Win streaks (per variant) ---
   const STREAK_KEY = 'illegalchess-streak';
@@ -487,7 +492,7 @@
   function makeMove(from, to, promo) {
     if (G.mode === 'puzzle' && PZ && !PZ.auto && !pzAccept(from, to, promo)) return;
     if (G.variant === 'normal') return makeMoveNormal(from, to, promo);
-    if (from >= 64) return makeSpawn(SPAWN_TYPES[from - 64], to);
+    if (from >= 64) return makeSpawn(spawnTypes()[from - 64], to);
     const prev = G.board;
     const board = prev.slice();
     const p = board[from];
@@ -547,7 +552,7 @@
   function canSpawn(type, to, color, board) {
     board = board || G.board;
     if (G.variant === 'normal' || !rules().spawn || to < 0 || to > 63 || board[to]) return false;
-    if (SPAWN_TYPES.indexOf(type) < 0) return false;
+    if (spawnTypes().indexOf(type) < 0) return false;
     if (type === 'p' && ((to >> 3) === 0 || (to >> 3) === 7)) return false;
     return color === G.turn;
   }
@@ -560,7 +565,7 @@
     board[to] = { id: spawnId, color, type };
     const k = E.findKing(board, other(color));
     const m = {
-      from: 64 + SPAWN_TYPES.indexOf(type), to, drop: type, color, type, captured: null, promo: null, illegal: true, kingCapture: false, review: null, rules: rules(),
+      from: 64 + spawnTypes().indexOf(type), to, drop: type, color, type, captured: null, promo: null, illegal: true, kingCapture: false, review: null, rules: rules(),
       friendly: false, castle: null, check: k >= 0 && E.canReach(board, to, k, rules()),
     };
     m.san = buildSan(m);
@@ -649,17 +654,40 @@
     $('#spawnBtn').setAttribute('aria-pressed', String(!!spawnPick));
     bar.classList.toggle('open', !!spawnPick || bar.classList.contains('keep'));
     bar.classList.toggle('wait', !mine);
-    $('#spawnPal').innerHTML = SPAWN_TYPES.map((t) => `<button class="sp-pc${spawnPick === t ? ' on' : ''}" data-t="${t}" aria-label="Spawn ${NAMES[t]}">${pc(col, t)}</button>`).join('');
+    const cus = CUS() ? CUS().ids() : [];
+    $('#spawnPal').innerHTML = SPAWN_TYPES.concat(cus).map((t) => `<button class="sp-pc${spawnPick === t ? ' on' : ''}${cus.includes(t) ? ' cus' : ''}" data-t="${t}" aria-label="Spawn ${esc(NAMES[t] || 'piece')}">${pc(col, t)}</button>`).join('') +
+      (CUS() && G.mode !== 'online' ? `<button class="sp-add rip" id="spawnAdd" aria-label="Draw your own piece" title="Piece editor: draw your own piece">${icon('add')}</button>` : '');
     boardEl.classList.toggle('spawning', !!spawnPick);
   }
   $('#spawnBtn').addEventListener('click', () => { const bar = $('#spawnBar'); bar.classList.toggle('keep'); if (!bar.classList.contains('keep')) spawnPick = null; renderSpawn(); });
+  // Long-press a custom piece to edit it; the + button opens the piece editor.
+  let spawnHold = 0, spawnHeld = false;
+  $('#spawnPal').addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.sp-pc.cus'); spawnHeld = false; clearTimeout(spawnHold);
+    if (!b) return;
+    spawnHold = setTimeout(() => { spawnHeld = true; haptic('confirm'); const d = CUS().get(b.dataset.t); if (d) openPieceEditor(d); }, 520);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => $('#spawnPal').addEventListener(t, () => clearTimeout(spawnHold)));
   $('#spawnPal').addEventListener('click', (e) => {
+    if (e.target.closest('.sp-add')) { openPieceEditor('new'); return; }
+    if (spawnHeld) { spawnHeld = false; return; }
     const b = e.target.closest('.sp-pc'); if (!b) return;
     if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn to spawn.'); return; }
     spawnPick = spawnPick === b.dataset.t ? null : b.dataset.t;
     selected = null; haptic('tick'); renderSpawn(); updateSquares();
-    if (spawnPick) snackbar(`Tap an empty square to spawn a ${NAMES[spawnPick].toLowerCase()}. It uses your turn.`);
+    if (spawnPick) snackbar(`Tap an empty square to spawn a ${String(NAMES[spawnPick] || 'piece').toLowerCase()}. It uses your turn.`);
   });
+
+  function openPieceEditor(what) {
+    if (!CUS()) return;
+    CUS().open(what);
+    setTimeout(() => window.LiquidGlass && LiquidGlass.refresh(), 60);
+  }
+  function customChanged() {
+    if (CUS()) CUS().list.forEach((d) => { NAMES[d.id] = d.name; });
+    if (spawnPick && spawnTypes().indexOf(spawnPick) < 0) spawnPick = null;
+    try { renderSpawn(); } catch (_) { /* not ready yet */ }
+  }
 
   function endGame(winner, reason) {
     if (G.mode === 'puzzle') { renderAll(true); return; } // puzzles and lessons finish on their own
@@ -745,7 +773,9 @@
       if (G !== game) return;
       if (G.status !== 'playing' || G.turn !== G.botColor) { G.botThinking = false; renderBars(); return; }
       if (!isLive()) G.view = G.positions.length - 1;
-      const m = E.chooseMove(G.board, G.botColor, { bot: G.bot.id, level: G.level, friendly: settings.friendly, knightJump: settings.knights });
+      const board0 = G.board, opts = { bot: G.bot.id, level: G.level, friendly: settings.friendly, knightJump: settings.knights };
+      botThink(board0, G.botColor, opts).then((m) => {
+      if (G !== game || G.board !== board0 || G.status !== 'playing' || G.turn !== G.botColor) return;
       G.botThinking = false;
       // Taking the king always wins; otherwise the bot may prefer to spawn a piece.
       const takesKing = m && G.board[m.to] && G.board[m.to].type === 'k' && G.board[m.to].color !== G.botColor;
@@ -753,7 +783,31 @@
       if (sp) { makeSpawn(sp.type, sp.to); return; }
       if (m) makeMove(m.from, m.to, m.promo);
       else renderBars();
+      });
     }, (heavy ? 350 : 600) + Math.random() * 600);
+  }
+
+  // The bot's search runs in a Web Worker (js/engine-worker.js) so animations keep running
+  // while it thinks; if workers are unavailable it falls back to the main thread.
+  let engWorker = null, engSeq = 0, engFail = false;
+  const engWait = new Map();
+  function botThink(board, color, opts) {
+    const sync = () => Promise.resolve(E.chooseMove(board, color, opts));
+    if (engFail || typeof Worker === 'undefined') return sync();
+    try {
+      if (!engWorker) {
+        engWorker = new Worker('js/engine-worker.js');
+        engWorker.onmessage = (e) => { const w = engWait.get(e.data.id); if (!w) return; engWait.delete(e.data.id); clearTimeout(w.t); if (e.data.error) w.fallback(); else w.res(e.data.m); };
+        engWorker.onerror = () => { engFail = true; engWait.forEach((w) => { clearTimeout(w.t); w.fallback(); }); engWait.clear(); try { engWorker.terminate(); } catch (_) { /* ignore */ } engWorker = null; };
+      }
+      const id = ++engSeq;
+      return new Promise((res) => {
+        const fallback = () => res(E.chooseMove(board, color, opts));
+        const t = setTimeout(() => { if (engWait.delete(id)) { engFail = true; fallback(); } }, 6000);
+        engWait.set(id, { res, fallback, t });
+        engWorker.postMessage({ id, board, color, opts, custom: CUS() ? CUS().defs() : [] });
+      });
+    } catch (_) { engFail = true; return sync(); }
   }
 
   // ---------------------------------------------------------------------------
@@ -993,6 +1047,7 @@
   }
 
   function burst(sq, color, n, power) {
+    if (lowBudget()) return;
     if (!motionOn()) return;
     const { x, y, s } = squareCenter(sq);
     n = Math.max(4, Math.round(n * FX));
@@ -1016,6 +1071,7 @@
   }
 
   function shock(sq, color) {
+    if (lowBudget()) return;
     const { x, y, s } = squareCenter(sq);
     const d = document.createElement('i');
     d.className = 'shock';
@@ -1029,6 +1085,7 @@
   }
 
   function shakeBoard() {
+    if (lowBudget()) return;
     if (!motionOn()) return;
     boardEl.animate([
       { transform: 'translate(0,0)' }, { transform: 'translate(-6px, 3px) rotate(-.6deg)' }, { transform: 'translate(5px,-3px) rotate(.5deg)' },
@@ -1051,6 +1108,7 @@
   }
 
   function confetti() {
+    if (lowBudget()) return;
     const colors = ['--md-primary', '--md-tertiary', '--md-secondary', '--cls-brilliant', '--cls-great', '--md-primary-container', '--md-tertiary-container']
       .map((v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
     const W = window.innerWidth, H = window.innerHeight;
@@ -1127,6 +1185,13 @@
     if (el && motionOn()) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
     if (G.variant === 'normal') { refuseNormal(from, to, p, t); return; }
     if (t && t.color === p.color && !settings.friendly) { snackbar('Friendly fire is off. Turn on “Kill your own pieces” in House rules.'); return; }
+    const why = E.customReason && E.customReason(G.board, from, to);
+    if (why) {
+      sound('nope');
+      const nm = NAMES[p.type] || 'piece';
+      snackbar(why === 'pattern' ? `Your ${nm} can’t move there. Its squares are shown with dots.` : why === 'moveonly' ? `Your ${nm} can only move there, not capture.` : `Your ${nm} can only go there to capture.`);
+      return;
+    }
     const bl = E.blockers(G.board, from, to, rules());
     if (!bl.length) return;
     for (const sq of bl) { const s = squareEls[sq]; s.classList.remove('blocked'); void s.offsetWidth; s.classList.add('blocked'); }
@@ -1405,7 +1470,7 @@
       r: 'Crooked Rook Defense',
       q: "Queen's Express",
       k: "King's Walkabout",
-    }[m.type];
+    }[m.type] || 'Homebrew Gambit';
   }
 
   function moveHtml(m, i) {
@@ -2193,7 +2258,7 @@
   function askSync() { if (Date.now() - lastSyncAsk > 4000 && ON) { lastSyncAsk = Date.now(); ON.room.send('sync?', {}); } }
 
   function applyRemote(from, to, promo) {
-    if (from >= 64) { if (!canSpawn(SPAWN_TYPES[from - 64], to, other(G.human))) return false; const n0 = G.moves.length; applyingRemote = true; try { makeSpawn(SPAWN_TYPES[from - 64], to); } finally { applyingRemote = false; } return G.moves.length === n0 + 1; }
+    if (from >= 64) { if (from - 64 >= SPAWN_TYPES.length || !canSpawn(SPAWN_TYPES[from - 64], to, other(G.human))) return false; const n0 = G.moves.length; applyingRemote = true; try { makeSpawn(SPAWN_TYPES[from - 64], to); } finally { applyingRemote = false; } return G.moves.length === n0 + 1; }
     const pc0 = G.board[from];
     if (!pc0 || pc0.color !== other(G.human) || G.turn !== pc0.color) return false;
     if (G.variant !== 'normal' && !E.canReach(G.board, from, to, G.rulesO || rules())) return false;
@@ -2547,6 +2612,7 @@
     $('#optKnights').closest('.list-item').hidden = normal;
     $('#optSpawn').checked = settings.spawn !== false;
     $('#optSpawn').closest('.list-item').hidden = normal;
+    if ($('#optPieceEd')) $('#optPieceEd').hidden = normal;
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
     $('#optSound').checked = settings.sound;
@@ -2940,7 +3006,7 @@
     $$('#optPerf button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.perf || 'auto')));
     $$('#optBar button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.bar || 'full')));
     $('#perfWarn').hidden = st.perf !== 'ultra';
-    $('#perfNote').textContent = st.perf === 'auto' ? `Auto picked ${T.weakDevice() ? 'Budget' : 'Balanced'} for this device.` : st.perf === 'budget' ? 'For budget phones: flat, no blur or moving effects. Smooth on any phone.' : st.perf === 'balanced' ? 'Glass and animations, tuned to stay smooth.' : '';
+    $('#perfNote').textContent = st.perf === 'auto' ? `Auto picked ${T.weakDevice() ? 'Budget' : 'Balanced'} for this device.` : st.perf === 'low' ? 'Low budget: the lightest possible app. No animations, shadows, blur or effects at all. For very old or slow phones.' : st.perf === 'budget' ? 'For budget phones: flat, no blur or moving effects. Smooth on any phone.' : st.perf === 'balanced' ? 'Glass and animations, tuned to stay smooth.' : '';
     $('#optMotion').checked = st.motion !== false;
     $('#optHaptics').checked = settings.haptics !== false;
   }
@@ -2963,7 +3029,7 @@
   $('#optMotion').addEventListener('change', (e) => T.set('motion', e.target.checked));
   T.onChange(() => {
     LITE = document.documentElement.classList.contains('lite');
-    FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
+    FX = lowBudget() ? 0 : LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
     if (!$('#themeDlg').hidden) {
       markThemeUI();
       // Keep the swatch morph animation: only toggle classes when the set of swatches is unchanged.
@@ -3651,6 +3717,10 @@
     settings.sound = was;
   });
   syncPackUI();
+
+  if (CUS()) CUS().init({ openDialog, closeDialog, snackbar, haptic, onChange: customChanged, onClose: () => { setTimeout(() => typeof updateNav === 'function' && updateNav(), 230); if (G && G.status === 'playing') renderAll(true); } });
+  customChanged();
+  { const pe = $('#optPieceEd'); if (pe) pe.addEventListener('click', () => openPieceEditor()); }
 
   applyPieceSet();
   resize();

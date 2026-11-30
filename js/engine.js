@@ -53,15 +53,67 @@
 
   const DEFAULT_RULES = { friendly: true, knightJump: false };
 
+  // ---------------------------------------------------------------------------
+  // Custom pieces (made in the piece editor). Each one has a 15×15 move grid centred
+  // on the piece: 0 = no, 1 = move + capture, 2 = move only, 3 = capture only.
+  // "Up" is forward for its owner, so black's grid is mirrored. `jump` = it leaps
+  // over pieces; otherwise the straight path must be clear, like every Illegal piece.
+  // ---------------------------------------------------------------------------
+  const CUSTOM = Object.create(null);
+  function setCustom(defs) {
+    for (const k in CUSTOM) { delete CUSTOM[k]; delete VALUE[k]; delete NAMES[k]; }
+    (defs || []).forEach((d) => {
+      if (!d || !d.id || !d.grid) return;
+      const g = Uint8Array.from(d.grid);
+      let n = 0; for (let i = 0; i < g.length; i++) if (g[i]) n++;
+      CUSTOM[d.id] = { g, jump: !!d.jump };
+      VALUE[d.id] = Math.max(1, Math.min(12, Math.round(n * (d.jump ? 0.34 : 0.16)))) || 1;
+      NAMES[d.id] = d.name || 'custom piece';
+    });
+  }
+  const isCustom = (t) => !!CUSTOM[t];
+  /** 0 = not in the pattern, 1 move+capture, 2 move only, 3 capture only. */
+  function customCell(p, from, to) {
+    const c = CUSTOM[p.type];
+    const dx = (to % 8) - (from % 8);
+    let dy = (to >> 3) - (from >> 3);
+    if (p.color === 'b') dy = -dy;
+    return c.g[(7 - dy) * 15 + dx + 7];
+  }
+  function customOk(board, from, to) {
+    const p = board[from], c = CUSTOM[p.type];
+    const v = customCell(p, from, to);
+    if (!v) return false;
+    const occ = !!board[to];
+    if (occ && v === 2) return false;
+    if (!occ && v === 3) return false;
+    if (c.jump) return true;
+    const path = PATHS[from * 64 + to];
+    for (let i = 0; i < path.length; i++) if (board[path[i]]) return false;
+    return true;
+  }
+  /** Why a custom piece can't make this move ('pattern' | 'moveonly' | 'captureonly'), or null. */
+  function customReason(board, from, to) {
+    const p = board[from];
+    if (!p || !CUSTOM[p.type]) return null;
+    const v = customCell(p, from, to);
+    if (!v) return 'pattern';
+    if (board[to] && v === 2) return 'moveonly';
+    if (!board[to] && v === 3) return 'captureonly';
+    return null;
+  }
+
   /** Squares that block the move from -> to (empty array = path is clear). */
   function blockers(board, from, to, rules) {
     const p = board[from];
+    if (p && CUSTOM[p.type]) return CUSTOM[p.type].jump || customReason(board, from, to) ? [] : PATHS[from * 64 + to].filter((sq) => board[sq]);
     if (p && p.type === 'n' && (rules || DEFAULT_RULES).knightJump && isKnightJump(from, to)) return [];
     return PATHS[from * 64 + to].filter((sq) => board[sq]);
   }
 
   function pathClear(board, from, to, rules) {
     const p = board[from];
+    if (p && CUSTOM[p.type]) return customOk(board, from, to);
     if (p && p.type === 'n' && rules.knightJump && isKnightJump(from, to)) return true;
     const path = PATHS[from * 64 + to];
     for (let i = 0; i < path.length; i++) if (board[path[i]]) return false;
@@ -527,8 +579,9 @@
     return { cls, text, best };
   }
 
-  window.Engine = {
+  (typeof window !== 'undefined' ? window : self).Engine = {
     LEVELS, BOTS, CLASSES, ORDER, VALUE, PATHS,
+    setCustom, isCustom, customReason, CUSTOM, NAMES,
     generateMoves, canReach, blockers, kingAttacks, canTakeKing, chooseMove, bestMove, classify, material, findKing, applyMove,
   };
 })();

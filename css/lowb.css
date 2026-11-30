@@ -1,0 +1,40 @@
+/*
+ * Low budget mode (Settings → Performance → Low budget).
+ * The lightest the app can be: no animations, transitions, blur, shadows, glass or decoration.
+ * Loaded last so it beats every design.
+ */
+#optPerf button { white-space: normal; line-height: 1.1; padding: 0 4px; text-align: center; }
+@media (max-width: 420px) { #optPerf button { font-size: 12px; } }
+
+html.lowb *, html.lowb *::before, html.lowb *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  scroll-behavior: auto !important;
+}
+html.lowb { --dur-s: 0ms; --dur-m: 0ms; --dur-l: 0ms; }
+/* Decoration off */
+html.lowb .blob, html.lowb .floater, html.lowb .hc-art::before, html.lowb .hc-art::after,
+html.lowb #fx { display: none !important; }
+html.lowb .pc, html.lowb .piece, html.lowb .board, html.lowb .board-wrap, html.lowb .hc-art .pc,
+html.lowb .navbar, html.lowb .home-card, html.lowb .home-tile, html.lowb .game-tile { filter: none !important; }
+/* Flat, opaque surfaces instead of glass */
+html.lowb .navbar, html.lowb .glass-card, html.lowb .home-card, html.lowb .home-tile, html.lowb .game-tile,
+html.lowb .dialog, html.lowb .snackbar, html.lowb .spawn-bar, html.lowb .sheet {
+  background-image: none !important;
+}
+html.lowb .navbar, html.lowb .snackbar { background-color: var(--md-surface-container-high) !important; }
+html.lowb .glass-card, html.lowb .home-card, html.lowb .home-tile, html.lowb .game-tile { background-color: var(--md-surface-container) !important; }
+html.lowb.glass .scrim.page::before { display: none !important; }
+html.lowb .scrim.page, html.lowb .scrim.page .dialog { background: var(--md-surface) !important; }
+/* 3D board stays (it is your choice) but loses its soft shadows */
+html.lowb.b3d .piece::before { display: none !important; }
+/* Never promote layers we do not need */
+html.lowb * { will-change: auto !important; }
+html.lowb body { contain: none; }

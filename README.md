@@ -9,6 +9,13 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ✨ New in 2.4
+
+- **Piece editor (Illegal Chess):** draw your own pieces with a pen, body brush, fill bucket, eraser, colours, mirror drawing and undo, or start from 14 preset designs (crown, ghost, wizard, skull, cat and more). Then mark the squares it can move to on an empty board: move + capture, move only, or capture only, with symmetry and quick patterns (king, knight, camel, zebra, amazon…). Turn on **Jumps over pieces** to let it leap, or leave it off so pieces in its path block it. Try it on a mini board, save it, and spawn it from the spawn bar (tap **+** to make one, long-press a custom piece to edit it). Black versions are coloured automatically.
+- **Much less lag:** the Apple liquid-glass effect was rebuilt and is about 600× cheaper, decorative animations pause when they are not on screen, the bot now thinks in a background thread so the app never freezes, and a frame-rate governor turns heavy effects off automatically if your phone struggles.
+- **Low budget mode:** Settings → Performance → **Low budget** switches off every animation, shadow, blur and effect for very old or slow phones.
+- Fixed the game screen being slightly wider than small phones.
+
 ## ✨ New in 2.3
 
 - **Board games:** Checkers, Connect 4, Tic-tac-toe, Dots & Boxes, Snakes & Ladders and Ludo. Each one has an AI with three levels, and you can also pass the phone to a friend.

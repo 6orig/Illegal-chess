@@ -14,6 +14,8 @@
   <link rel="stylesheet" href="css/designs.css" />
   <link rel="stylesheet" href="css/extras.css" />
   <link rel="stylesheet" href="css/games.css" />
+  <link rel="stylesheet" href="css/custom.css" />
+  <link rel="stylesheet" href="css/lowb.css" />
   <script src="js/m3color.js"></script>
   <script src="js/theme.js"></script>
 </head>
@@ -216,6 +218,7 @@
             <label class="list-item"><svg class="ic lead"><use href="#i-swords"/></svg><span class="li-text"><b>Kill your own pieces</b><small>Friendly fire. Capture your own team to open lines.</small></span><input type="checkbox" class="switch" id="optFriendly" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-knight"/></svg><span class="li-text"><b>Knights can jump</b><small>Off: knights are blocked like every other piece.</small></span><input type="checkbox" class="switch" id="optKnights" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-sparkle"/></svg><span class="li-text"><b>Spawn pieces</b><small>Instead of moving, drop any piece on any empty square. Bots do it too.</small></span><input type="checkbox" class="switch" id="optSpawn" /></label>
+            <button class="list-item pe-open rip" id="optPieceEd" type="button"><svg class="ic lead"><use href="#i-palette"/></svg><span class="li-text"><b>Piece editor</b><small>Draw your own pieces, choose how they move, then spawn them.</small></span><svg class="ic pe-go"><use href="#i-next"/></svg></button>
             <label class="list-item"><svg class="ic lead"><use href="#i-coach"/></svg><span class="li-text"><b>AI coach</b><small>Live review: Brilliant, Great, Good, OK, Miss, Blunder.</small></span><input type="checkbox" class="switch" id="optCoach" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-group"/></svg><span class="li-text"><b>Take turns</b><small>Off = total anarchy in Pass &amp; Play.</small></span><input type="checkbox" class="switch" id="optTurns" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-hint"/></svg><span class="li-text"><b>Move hints</b><small>Show every square the piece can reach.</small></span><input type="checkbox" class="switch" id="optHints" /></label>
@@ -462,7 +465,7 @@
       </div>
 
       <div class="set-group"><div class="set-title">Performance</div>
-        <div class="seg" id="optPerf"><button class="rip" data-val="auto">Auto</button><button class="rip" data-val="budget">Budget</button><button class="rip" data-val="balanced">Balanced</button><button class="rip" data-val="ultra">Flagship</button></div>
+        <div class="seg" id="optPerf"><button class="rip" data-val="auto">Auto</button><button class="rip" data-val="low">Low budget</button><button class="rip" data-val="budget">Budget</button><button class="rip" data-val="balanced">Balanced</button><button class="rip" data-val="ultra">Flagship</button></div>
         <small class="set-note" id="perfNote"></small>
         <div class="perf-warn" id="perfWarn" hidden><svg class="ic"><use href="#i-speed"/></svg><span>Flagship turns on every effect. This setting will probably make your phone lag if it is a budget or mid-range phone.</span></div>
         <label class="list-item"><svg class="ic lead"><use href="#i-motion"/></svg><span class="li-text"><b>Animations</b><small>Springy moves, captures and confetti.</small></span><input type="checkbox" class="switch" id="optMotion" /></label>
@@ -479,7 +482,7 @@
       <div class="cr-hero">
         <svg class="logo-mark cr-logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logoMarkSym"/></svg>
         <div class="cr-name">ill<b>Chess</b></div>
-        <div class="cr-ver">Version <span id="appVersion">2.3</span></div>
+        <div class="cr-ver">Version <span id="appVersion">2.4</span></div>
       </div>
       <div class="set-group"><div class="set-title">Your stats</div><div class="cr-stats" id="crStats"></div></div>
       <div class="set-group"><div class="set-title">Trophies <span class="dim" id="trophyCount"></span></div><div class="trophies" id="trophyList"></div></div>
@@ -547,6 +550,7 @@
 <nav class="navbar lg" id="navbar"><span class="nav-pill" aria-hidden="true"></span><button class="nav-btn rip" data-nav="home" aria-label="Home" title="Home"><svg class="ic"><use href="#i-home"/></svg><span>Home</span></button><button class="nav-btn rip" data-nav="play" aria-label="Play" title="Play"><svg class="ic"><use href="#i-chess"/></svg><span>Play</span></button><button class="nav-btn rip" data-nav="online" aria-label="Online" title="Online"><svg class="ic"><use href="#i-globe"/></svg><span>Online</span></button><button class="nav-btn rip" data-nav="theme" aria-label="Settings" title="Settings"><svg class="ic"><use href="#i-settings"/></svg><span>Settings</span></button><button class="nav-btn rip" data-nav="credits" aria-label="About" title="About"><svg class="ic"><use href="#i-info"/></svg><span>About</span></button></nav>
   <script src="js/trash.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/custom.js"></script>
   <script src="js/normal.js"></script>
   <script src="js/lessons.js"></script>
   <script src="js/games.js"></script>

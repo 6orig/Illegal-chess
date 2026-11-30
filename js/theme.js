@@ -265,10 +265,13 @@
     root.dataset.look = look;
     root.dataset.tod = state.mode === 'time' ? timeOfDay() : '';
     root.classList.toggle('glass-board', state.board === 'glass');
-    const lite = state.perf === 'budget' || (state.perf === 'auto' && weakDevice());
+    const lowb = state.perf === 'low';
+    const lite = lowb || state.perf === 'budget' || (state.perf === 'auto' && weakDevice());
     root.classList.toggle('lite', lite);
+    root.classList.toggle('lowb', lowb);
     root.classList.toggle('ultra', state.perf === 'ultra');
     if (window.__icApplySaver) window.__icApplySaver();
+    if (lowb) root.classList.add('saver');
     root.dataset.design = state.design || 'material';
     root.classList.toggle('bar-mini', state.bar === 'mini');
     root.style.colorScheme = dark ? 'dark' : 'light';

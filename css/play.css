@@ -210,3 +210,12 @@ html.lite.b3d .piece .pc { filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
 .sp-pc.on { background: var(--md-tertiary); transform: translateY(-4px) scale(1.08); box-shadow: 0 6px 16px color-mix(in srgb, var(--md-tertiary) 45%, transparent); }
 .board.spawning .sq:not(:has(+ *)) { cursor: copy; }
 .board.spawning .squares { outline: 3px dashed color-mix(in srgb, var(--md-tertiary) 70%, transparent); outline-offset: 3px; }
+
+/* 2.4: the 9 game controls must fit narrow phones (they pushed the page 19px wider than the screen) */
+.controls { max-width: 100%; min-width: 0; }
+@media (max-width: 460px) {
+  .controls { gap: 2px; }
+  .controls .icon-btn { width: 36px; height: 36px; }
+  .controls .ctl-sep { margin: 0 2px; }
+}
+@media (max-width: 360px) { .controls .icon-btn { width: 32px; height: 32px; } }
