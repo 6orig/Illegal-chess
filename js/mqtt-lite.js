@@ -28,13 +28,21 @@
     connect() {
       this.closedByUser = false;
       let ws;
-      try { ws = new WebSocket(this.url, ['mqtt']); } catch (e) { this.scheduleReconnect(); return this; }
+      // Credentials can be given in the URL (wss://user:pass@host/path); browsers refuse them in WebSocket URLs.
+      let url = this.url, user = '', pass = '';
+      const m = /^(wss?:\/\/)([^:@/]+):([^@/]*)@(.*)$/.exec(url);
+      if (m) { url = m[1] + m[4]; user = decodeURIComponent(m[2]); pass = decodeURIComponent(m[3]); }
+      try { ws = new WebSocket(url, ['mqtt']); } catch (e) { this.scheduleReconnect(); return this; }
+      // A blocked port can hang for minutes without an error: give up after 9 s and retry.
+      clearTimeout(this.openT);
+      this.openT = setTimeout(() => { if (this.ws === ws && !this.connected) { try { ws.close(); } catch (_) { /* ignore */ } if (ws.onclose) ws.onclose(); } }, 9000);
       ws.binaryType = 'arraybuffer';
       this.ws = ws;
       const id = 'ic' + Math.random().toString(36).slice(2, 12);
       ws.onopen = () => {
         // CONNECT: protocol "MQTT" level 4, clean session, keepalive
-        const body = [...str('MQTT'), 4, 0x02, this.keepalive >> 8, this.keepalive & 255, ...str(id)];
+        const flags = 0x02 | (user ? 0x80 : 0) | (user ? 0x40 : 0);
+        const body = [...str('MQTT'), 4, flags, this.keepalive >> 8, this.keepalive & 255, ...str(id), ...(user ? [...str(user), ...str(pass)] : [])];
         ws.send(packet(0x10, body));
       };
       ws.onmessage = (e) => this.feed(new Uint8Array(e.data));

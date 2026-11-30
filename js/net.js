@@ -9,7 +9,11 @@
    room.leave() */
 (function () {
   'use strict';
+  // Several relays at once. The first two use the normal HTTPS port (443), which works on mobile
+  // networks and Wi-Fi that block unusual ports; the others are extra backups.
   const BROKERS = [
+    'wss://mqtt.eclipseprojects.io/mqtt',
+    'wss://public:public@public.cloud.shiftr.io',
     'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
     'wss://test.mosquitto.org:8081/mqtt',

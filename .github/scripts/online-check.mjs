@@ -47,12 +47,14 @@ async function trial(label, brokers) {
   return { label, ok, links: `${A.linkCount()}/${A.links.length}`, connectMs: tConn, startMs: tStart, movesMs: tMoves, why: ok ? '' : `moves ${m1}/${m2}` };
 }
 
-const all = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081/mqtt'];
+const all = load(null).BROKERS.slice();
 const list = process.argv[2] ? [process.argv[2]] : all;
 const results = [];
 for (const b of list) { results.push(await trial(b, b)); await sleep(500); }
 if (!process.argv[2]) results.push(await trial('ALL (as the app uses them)', null));
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label}  ${r.ok ? `connect ${r.connectMs}ms, start ${r.startMs}ms, moves ${r.movesMs}ms` : r.why}`);
 const combined = results[results.length - 1];
+const port443 = results.filter((r) => /^wss:\/\/[^:]*(:[^@]*@)?[^:/]+(\/|$)/.test(r.label) && r.ok).length;
+console.log(`443-relays-ok ${port443}`);
 await sleep(500);
 process.exit(combined.ok ? 0 : 1);
