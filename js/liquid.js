@@ -30,6 +30,17 @@
     ['.nav-pill', { bezel: 0.34, shift: 8, ca: 0.12, thick: 1.2, lens: true }],
     ['.home-online', { bezel: 22, shift: 12, ca: 0.06, thick: 1, blur: 1.6 }],
     ['.variant-chip', { bezel: 14, shift: 9, ca: 0.06, thick: 1, blur: 1.6 }],
+    // 2.3: with Apple's design, every card and control is real refracting glass.
+    ['.home-card', { bezel: 20, shift: 11, ca: 0.05, thick: 1, blur: 2 }],
+    ['.home-tile', { bezel: 18, shift: 10, ca: 0.06, thick: 1, blur: 2 }],
+    ['.hc-go', { bezel: 0.5, shift: 7, ca: 0.08, thick: 1.1, blur: 0.8 }],
+    ['.home-actions .btn', { bezel: 0.5, shift: 7, ca: 0.07, thick: 1, blur: 1.2 }],
+    ['.page-back', { bezel: 0.5, shift: 6, ca: 0.1, thick: 1.2, blur: 1 }],
+    ['.seg', { bezel: 0.5, shift: 6, ca: 0.05, thick: 1, blur: 1.6 }],
+    ['.clock', { bezel: 0.5, shift: 6, ca: 0.06, thick: 1, blur: 1.4 }],
+    ['.design', { bezel: 14, shift: 8, ca: 0.05, thick: 1, blur: 1.6 }],
+    ['.mode-btn', { bezel: 14, shift: 8, ca: 0.05, thick: 1, blur: 1.6 }],
+    ['.game-tile', { bezel: 18, shift: 10, ca: 0.06, thick: 1, blur: 2 }],
   ];
   const MAX_AREA = 260000; // keep big surfaces on the cheap frosted path
 
@@ -221,6 +232,15 @@
     schedule();
     setTimeout(schedule, 800);
   }
+
+  // Reflections: the specular sheen on Apple glass follows scrolling and the phone's tilt.
+  (function reflections() {
+    let tilt = 0, q = false;
+    const upd = () => { q = false; if (root.dataset.design !== 'apple') return; const sc = (window.scrollY || 0) / Math.max(1, innerHeight); root.style.setProperty('--refl', (Math.sin(sc * 2.2 + tilt) * 0.5).toFixed(3)); };
+    const req = () => { if (!q) { q = true; requestAnimationFrame(upd); } };
+    window.addEventListener('scroll', req, { passive: true, capture: true });
+    window.addEventListener('deviceorientation', (e) => { if (e.gamma != null) { tilt = Math.max(-1.2, Math.min(1.2, e.gamma / 35)); req(); } }, { passive: true });
+  })();
 
   window.LiquidGlass = { refresh: schedule, supported, bake, profile };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -122,6 +122,36 @@
         '--md-inverse-surface': S.on, '--md-inverse-on-surface': S.surface,
       });
     }
+    // Apple, Samsung and Microsoft use their own system accent colours, not Material's tonal palette.
+    const ACCENTS = {
+      // iOS system colours (light, dark)
+      apple: [['#34c759', '#30d158'], ['#30b0c7', '#40c8e0'], ['#007aff', '#0a84ff'], ['#5856d6', '#5e5ce6'], ['#af52de', '#bf5af2'], ['#ff2d55', '#ff375f'], ['#ff3b30', '#ff453a'], ['#ff9500', '#ff9f0a'], ['#ffcc00', '#ffd60a']],
+      // One UI accent colours
+      oneui: [['#2e9f4f', '#4fc26f'], ['#13a5a0', '#3cc8c2'], ['#3e91ff', '#5aa2ff'], ['#7860f0', '#9682ff'], ['#e3438d', '#f26aa8'], ['#f04b4b', '#ff6b6b'], ['#f58b1f', '#ffa040'], ['#d6a710', '#f0c23a'], ['#3e91ff', '#5aa2ff']],
+      // Windows accent colours
+      fluent: [['#107c10', '#6ccb5f'], ['#038387', '#00b7c3'], ['#0067c0', '#4cc2ff'], ['#744da9', '#b4a0ff'], ['#bf0077', '#ff8ac9'], ['#c42b1c', '#ff99a4'], ['#ca5010', '#fcb07a'], ['#986f0b', '#ffd16a'], ['#0067c0', '#4cc2ff']],
+    };
+    if (ACCENTS[design]) {
+      const hues = [110, 178, 220, 255, 290, 335, 5, 30, 48];
+      const [r, g, b] = hexToRgb(seed).map((v) => v / 255);
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b), dl = mx - mn;
+      let h = 0;
+      if (dl) h = mx === r ? ((g - b) / dl) % 6 : mx === g ? (b - r) / dl + 2 : (r - g) / dl + 4;
+      h = (h * 60 + 360) % 360;
+      let bi = 2, bd = 999;
+      hues.forEach((hh, i) => { const d = Math.min(Math.abs(hh - h), 360 - Math.abs(hh - h)); if (d < bd) { bd = d; bi = i; } });
+      const acc = ACCENTS[design][bi][dark ? 1 : 0];
+      const onAcc = design === 'apple' && bi === 8 && !dark ? '#000000' : (dark && design === 'fluent' ? '#000000' : '#ffffff');
+      const cont = rgba(acc, dark ? 0.24 : 0.14), onCont = dark ? mix(acc, '#ffffff', 0.35) : mix(acc, '#000000', 0.25);
+      Object.assign(s, {
+        '--md-primary': acc, '--md-on-primary': onAcc, '--md-primary-container': cont, '--md-on-primary-container': onCont,
+        '--md-secondary': acc, '--md-on-secondary': onAcc, '--md-secondary-container': cont, '--md-on-secondary-container': onCont,
+        '--md-tertiary': acc, '--md-on-tertiary': onAcc, '--md-tertiary-container': cont, '--md-on-tertiary-container': onCont,
+        '--md-inverse-primary': acc, '--md-surface-tint': 'transparent',
+        '--md-error': design === 'apple' ? (dark ? '#ff453a' : '#ff3b30') : design === 'fluent' ? (dark ? '#ff99a4' : '#c42b1c') : '#f04b4b',
+      });
+      root.style.setProperty('--accent', acc);
+    } else root.style.setProperty('--accent', s['--md-primary'] || '');
     if (design === 'nothing') {
       // Nothing OS: black, white and one red. No colour anywhere else.
       const fg = dark ? '#ffffff' : '#000000', bg = dark ? '#000000' : '#ffffff';

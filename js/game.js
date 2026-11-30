@@ -2800,6 +2800,9 @@
   document.addEventListener('pointerdown', (e) => {
     const host = e.target.closest && e.target.closest('.rip');
     if (!host || host.disabled || !motionOn()) return;
+    // Ripples are a Material thing: other designs use their own press feedback (CSS).
+    const dz = document.documentElement.dataset.design || 'material';
+    if (dz !== 'material') return;
     const r = host.getBoundingClientRect();
     const size = Math.max(r.width, r.height) * 2.2;
     const s = document.createElement('span');

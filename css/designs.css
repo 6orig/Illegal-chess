@@ -373,7 +373,90 @@ html.tex-board .sq, html.tex-board .sq.dark { background: transparent !important
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { z-index: 2; }
 ::view-transition-old(root) { z-index: 1; transform-origin: center; }
-html.vt .scrim, html.vt .scrim .dialog, html.vt #home, html.vt .home, html.vt .page { animation: none !important; }
 .nav-ring { position: fixed; z-index: 9999; border-radius: 50%; pointer-events: none; box-sizing: border-box;
   border: 3px solid color-mix(in srgb, var(--md-primary) 70%, white); box-shadow: 0 0 24px color-mix(in srgb, var(--md-primary) 50%, transparent), inset 0 0 24px color-mix(in srgb, var(--md-primary) 35%, transparent); transform: scale(0); }
 .nav-ring.fill { border: 0; background: radial-gradient(circle, var(--md-primary-container, var(--md-primary)) 60%, color-mix(in srgb, var(--md-primary) 60%, transparent)); box-shadow: none; }
+
+/* =============================================================================
+   2.3: EVERY DESIGN OWNS THE WHOLE LOOK
+   Material-only touches (tonal 3-colour swatches, cookie shapes, ripples, tonal
+   icon blobs) are switched off in the other designs, which get their own versions.
+   ============================================================================= */
+html:not([data-design="material"]) .ripple { display: none !important; }
+html:not([data-design="material"]) .swatch .sw-in { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+html:not([data-design="material"]) .swatch .sw-in i:not(:first-child) { display: none; }
+html:not([data-design="material"]) .swatch .sw-in i:first-child { grid-column: 1; }
+html:not([data-design="material"]) .swatch.on .sw-in { clip-path: circle(50%); transform: none; }
+html:not([data-design="material"]) .swatch.on { box-shadow: 0 0 0 3px var(--md-surface), 0 0 0 5px var(--accent, var(--md-primary)); border-radius: 50%; }
+
+/* ---------- Apple: liquid glass on every card, tile, button and control ---------- */
+html[data-design="apple"] .home-tile, html[data-design="apple"] .game-tile, html[data-design="apple"] .set-group, html[data-design="apple"] .pz-bar,
+html[data-design="apple"] .lesson, html[data-design="apple"] .hist-item, html[data-design="apple"] .pz-row, html[data-design="apple"] .room-code {
+  background: var(--ag-fill) !important; border: 0 !important; box-shadow: var(--ag-rim), var(--ag-shadow) !important; border-radius: 26px !important;
+}
+html[data-design="apple"]:not(.lite) .home-tile, html[data-design="apple"]:not(.lite) .home-card, html[data-design="apple"]:not(.lite) .game-tile {
+  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
+}
+/* Reflection: a soft specular sheen that slides as you scroll or tilt the phone. */
+html[data-design="apple"] .home-card, html[data-design="apple"] .home-tile, html[data-design="apple"] .game-tile, html[data-design="apple"] .hc-go,
+html[data-design="apple"] .home-online { position: relative; isolation: isolate; }
+html[data-design="apple"]:not(.lite) .home-card::after, html[data-design="apple"]:not(.lite) .home-tile::after, html[data-design="apple"]:not(.lite) .game-tile::after,
+html[data-design="apple"]:not(.lite) .hc-go::after, html[data-design="apple"]:not(.lite) .home-online::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 2; mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, transparent calc(28% + var(--refl, 0) * 40%), rgba(255,255,255,.55) calc(38% + var(--refl, 0) * 40%), transparent calc(50% + var(--refl, 0) * 40%));
+}
+html[data-design="apple"] .ht-ic, html[data-design="apple"] .hc-ico { border-radius: 12px !important; background: linear-gradient(180deg, color-mix(in srgb, var(--md-primary) 75%, #fff), var(--md-primary)) !important; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 3px 8px color-mix(in srgb, var(--md-primary) 35%, transparent); }
+html[data-design="apple"] .hc-go { color: #fff !important; }
+html[data-design="apple"] .nav-ring { border-color: rgba(255,255,255,.85); box-shadow: inset 0 0 30px rgba(255,255,255,.35), 0 0 30px rgba(255,255,255,.4); }
+html[data-design="apple"] .swatch.on { box-shadow: 0 0 0 3px var(--md-surface), 0 0 0 5px rgba(120,120,128,.5); }
+html[data-design="apple"] .snackbar, html[data-design="apple"] .toast { border-radius: 22px !important; }
+html[data-design="apple"] .chip.on, html[data-design="apple"] .chip[aria-pressed="true"] { background: var(--md-primary) !important; color: var(--md-on-primary) !important; }
+html[data-design="apple"] input[type="range"] { accent-color: var(--md-primary); }
+html[data-design="apple"] .home-brand h1 b, html[data-design="apple"] .home-brand h1 span { color: var(--md-on-surface) !important; }
+
+/* ---------- Samsung One UI: solid rounded cards, bold, thumb-friendly ---------- */
+html[data-design="oneui"] .home-tile, html[data-design="oneui"] .game-tile, html[data-design="oneui"] .pz-bar, html[data-design="oneui"] .lesson, html[data-design="oneui"] .hist-item {
+  background: var(--md-surface-container-lowest) !important; border: 0 !important; box-shadow: none !important; border-radius: 26px !important;
+}
+html[data-design="oneui"] .ht-ic, html[data-design="oneui"] .hc-ico { border-radius: 38% !important; background: var(--md-primary) !important; color: #fff !important; }
+html[data-design="oneui"] .home-card .hc-art { border-radius: 20px !important; }
+html[data-design="oneui"] .btn:active, html[data-design="oneui"] .home-tile:active, html[data-design="oneui"] .home-card:active { filter: brightness(.94); scale: .98; }
+html[data-design="oneui"] .chip { border-radius: 20px !important; border: 0 !important; background: var(--md-surface-container-high) !important; font-weight: 600; }
+html[data-design="oneui"] .chip.on, html[data-design="oneui"] .chip[aria-pressed="true"] { background: var(--md-primary) !important; color: #fff !important; }
+html[data-design="oneui"] .home-brand { padding-top: 9vh; }
+html[data-design="oneui"] .home-brand h1 { font-size: 46px; }
+html[data-design="oneui"] .nav-ring { border-width: 0; background: radial-gradient(circle, transparent 62%, color-mix(in srgb, var(--md-primary) 30%, transparent) 70%, transparent 72%); box-shadow: none; }
+html[data-design="oneui"] .board::before { border-radius: 26px !important; box-shadow: none !important; border: 0 !important; background: var(--md-surface-container-lowest) !important; }
+html[data-design="oneui"] .squares { border-radius: 18px !important; overflow: hidden; }
+html[data-design="oneui"] input[type="range"] { accent-color: #3e91ff; }
+html[data-design="oneui"] .snackbar, html[data-design="oneui"] .toast { border-radius: 26px !important; background: #3b3b3b !important; color: #fff !important; }
+
+/* ---------- Microsoft Fluent 2: Mica, Acrylic, hairline strokes, 4–8 px corners ---------- */
+html[data-design="fluent"] body { background-image: radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--md-primary) 14%, transparent), transparent 60%), radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--md-primary) 9%, transparent), transparent 60%); background-attachment: fixed; }
+html[data-design="fluent"] .home-tile, html[data-design="fluent"] .game-tile, html[data-design="fluent"] .pz-bar, html[data-design="fluent"] .lesson, html[data-design="fluent"] .hist-item, html[data-design="fluent"] .set-group {
+  border-radius: 8px !important; border: 1px solid var(--md-outline-variant) !important; box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 0 2px rgba(0,0,0,.06) !important;
+  background-color: color-mix(in srgb, var(--md-surface-container-lowest) 72%, transparent) !important; background-image: var(--acrylic-noise) !important;
+}
+html[data-design="fluent"]:not(.lite) .home-tile, html[data-design="fluent"]:not(.lite) .home-card, html[data-design="fluent"]:not(.lite) .game-tile { -webkit-backdrop-filter: blur(30px) saturate(1.25); backdrop-filter: blur(30px) saturate(1.25); }
+html[data-design="fluent"] .ht-ic, html[data-design="fluent"] .hc-ico { border-radius: 4px !important; background: transparent !important; color: var(--md-primary) !important; }
+html[data-design="fluent"] .home-tile:active, html[data-design="fluent"] .home-card:active, html[data-design="fluent"] .btn:active { scale: 1 !important; opacity: .8; }
+html[data-design="fluent"] .chip { border-radius: 4px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-container-lowest) !important; }
+html[data-design="fluent"] .chip.on, html[data-design="fluent"] .chip[aria-pressed="true"] { background: var(--md-primary) !important; color: var(--md-on-primary) !important; border-color: transparent !important; }
+html[data-design="fluent"] .switch:checked { background: var(--md-primary) !important; border-color: var(--md-primary) !important; }
+html[data-design="fluent"] .page-title, html[data-design="fluent"] .home-brand h1 { font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Roboto Flex', sans-serif; }
+html[data-design="fluent"] .nav-ring { border-radius: 8px; border-width: 1px; border-color: var(--md-primary); box-shadow: 0 0 0 1px color-mix(in srgb, var(--md-primary) 30%, transparent); }
+html[data-design="fluent"] .snackbar, html[data-design="fluent"] .toast { border-radius: 8px !important; border: 1px solid var(--md-outline-variant); }
+html[data-design="fluent"] input[type="range"] { accent-color: var(--md-primary); }
+html[data-design="fluent"] .swatch.on { border-radius: 4px; }
+html[data-design="fluent"] .swatch .sw-in, html[data-design="fluent"] .swatch.on .sw-in { clip-path: inset(0 round 6px); }
+
+/* ---------- Nothing: monochrome, dot-matrix, outlines, the red dot ---------- */
+html[data-design="nothing"] .home-tile, html[data-design="nothing"] .game-tile, html[data-design="nothing"] .pz-bar, html[data-design="nothing"] .lesson, html[data-design="nothing"] .hist-item {
+  background: var(--md-surface) !important; border: 1px solid var(--md-on-surface) !important; box-shadow: none !important; border-radius: 18px !important;
+}
+html[data-design="nothing"] .home-tile b, html[data-design="nothing"] .game-tile b { font-family: 'Doto', 'Space Mono', monospace; font-weight: 900; text-transform: uppercase; letter-spacing: .5px; }
+html[data-design="nothing"] .ht-ic, html[data-design="nothing"] .hc-ico { background: transparent !important; color: var(--md-on-surface) !important; border: 1px dashed var(--md-on-surface); border-radius: 50% !important; }
+html[data-design="nothing"] .home-tile:active, html[data-design="nothing"] .game-tile:active { background: var(--md-on-surface) !important; color: var(--md-surface) !important; }
+html[data-design="nothing"] .nav-ring { border: 2px dotted #d71921; box-shadow: none; }
+html[data-design="nothing"] .nav-ring.fill { background: radial-gradient(circle, var(--md-on-surface) 1.2px, transparent 1.6px) 0 0 / 8px 8px, var(--md-surface); }
+html[data-design="nothing"] .swatch.on { box-shadow: 0 0 0 2px var(--md-surface), 0 0 0 3px #d71921; }
