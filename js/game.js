@@ -49,7 +49,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', nbot: 'stockfish', nlevel: 5,
+    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, name: '',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -64,9 +64,26 @@
   if (!E.BOTS.some((b) => b.id === settings.bot)) settings.bot = DEFAULTS.bot;
   if (!N.BOTS.some((b) => b.id === settings.nbot)) settings.nbot = DEFAULTS.nbot;
   if (settings.variant !== 'normal') settings.variant = 'illegal';
+  if (!['bot', 'streak', 'online', 'local'].includes(settings.mode)) settings.mode = 'bot';
   if (!PIECE_SETS.some((s) => s.id === settings.set)) settings.set = DEFAULTS.set;
   const saveSettings = () => { try { localStorage.setItem('illegalchess-settings', JSON.stringify(settings)); } catch (_) { /* ignore */ } };
-  const rules = () => ({ friendly: !!settings.friendly, knightJump: !!settings.knights });
+  // Online games use the host's house rules on both devices.
+  const rules = () => (G && G.rulesO ? G.rulesO : { friendly: !!settings.friendly, knightJump: !!settings.knights });
+
+  // --- Win streaks (per variant) ---
+  const STREAK_KEY = 'illegalchess-streak';
+  let streaks = {};
+  try { streaks = JSON.parse(localStorage.getItem(STREAK_KEY) || '{}') || {}; } catch (_) { streaks = {}; }
+  const streakOf = (v) => streaks[v] || (streaks[v] = { cur: 0, best: 0 });
+  const saveStreaks = () => { try { localStorage.setItem(STREAK_KEY, JSON.stringify(streaks)); } catch (_) { /* ignore */ } };
+  /** Opponent for streak game k (0-based): the bot rotates and gets one level stronger every win. */
+  function streakOpponent(v, k) {
+    const list = v === 'normal' ? N.BOTS : E.BOTS;
+    const level = Math.min(10, 1 + k);
+    let bot = list[(k + (v === 'normal' ? 1 : 0)) % list.length];
+    if (v === 'normal' && level >= 9) bot = list[0]; // the last bosses are full Stockfish
+    return { bot, level };
+  }
 
   // Variant helpers: Illegal Chess (own engine) or Normal Chess (chess.js + Stockfish).
   const NORMAL = () => (G ? G.variant === 'normal' : settings.variant === 'normal');
@@ -99,6 +116,10 @@
   let rightStart = null;
   let newMoveIdx = -1; // move list entry to animate in
   let tagPopIdx = -1;  // coach tag to pop in
+  let ON = null;              // online session (room + opponent)
+  let applyingRemote = false; // true while applying the opponent's move
+  let trashAt = 0;
+  let chatAt = 0;
 
   function initialBoard() {
     const b = new Array(64).fill(null);
@@ -113,28 +134,40 @@
     return b;
   }
 
-  function createGame(status) {
+  function createGame(status, o = {}) {
     clearTimeout(botTimer);
     clearTimeout(coachTimer);
-    const human = settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color;
+    hideTalk();
+    hidePrompt();
+    const human = o.human || (settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color);
+    const streak = !o.mode && settings.mode === 'streak';
+    const mode = o.mode || (settings.mode === 'streak' ? 'bot' : settings.mode === 'online' ? 'local' : settings.mode);
+    const time = o.time != null ? Number(o.time) : Number(settings.time);
+    let bot = curBot(), level = curLevel();
+    if (streak) ({ bot, level } = streakOpponent(settings.variant, streakOf(settings.variant).cur));
     const board = initialBoard();
     const normal = sNormal();
     if (normal) SF.cancel();
     G = {
       status, // 'idle' | 'playing' | 'over'
       variant: normal ? 'normal' : 'illegal',
-      mode: settings.mode,
-      bot: curBot(),
-      level: curLevel(),
+      mode,
+      streak,
+      streakN: streak ? streakOf(settings.variant).cur + 1 : 0,
+      rulesO: o.rules || null,
+      bot,
+      level,
       human,
       botColor: other(human),
-      time: Number(settings.time),
+      time,
       board,
       turn: 'w',
       moves: [],
       positions: [board],
       view: 0,
-      clocks: { w: settings.time * 1000, b: settings.time * 1000 },
+      clocks: { w: time * 1000, b: time * 1000 },
+      lastMoveAt: performance.now(),
+      slowTaunted: false,
       started: false,
       over: null,
       botThinking: false,
@@ -150,21 +183,25 @@
     promoPending = null;
     marks.clear();
     arrows = [];
-    flipped = G.mode === 'bot' && human === 'b';
+    flipped = (G.mode === 'bot' || G.mode === 'online') && human === 'b';
     promoEl.hidden = true;
     closeDialog($('#modal'), true);
     buildSquares();
     renderAll(false);
   }
 
-  function startGame() {
-    createGame('playing');
+  function startGame(o) {
+    createGame('playing', o && o.mode ? o : {});
     sound('start');
     showTab('moves');
     dealIn();
     if (motionOn()) { squaresEl.classList.remove('wave'); void squaresEl.offsetWidth; squaresEl.classList.add('wave'); setTimeout(() => squaresEl.classList.remove('wave'), 1400); }
-    if (G.mode === 'bot') {
-      setCoach(null, `${esc(G.bot.name)} <span class="dim">· level ${G.level} · ${levelInfo(NORMAL(), G.level).elo}</span>`, `“${esc(G.bot.intro)}”`, '', G.bot.img);
+    if (G.mode === 'online') {
+      setCoach(null, `Online vs ${esc(ON ? ON.oppName : 'Friend')}`, `You play <b>${G.human === 'w' ? 'White' : 'Black'}</b>. ${G.human === 'w' ? 'You move first.' : 'Your friend moves first.'} ${NORMAL() ? 'Classic rules.' : 'Illegal Chess rules.'}`, '');
+    } else if (G.mode === 'bot') {
+      const head = G.streak ? `<span class="streak-tag">Streak game ${G.streakN}</span> ` : '';
+      setCoach(null, `${head}${esc(G.bot.name)} <span class="dim">· level ${G.level} · ${levelInfo(NORMAL(), G.level).elo}</span>`, `“${esc(G.bot.intro)}”`, '', G.bot.img);
+      setTimeout(() => trash('start', true), 900);
     } else if (NORMAL()) {
       setCoach(null, 'Coach', 'Pass &amp; Play, classic rules. Stockfish grades every move.', '');
     } else {
@@ -175,6 +212,7 @@
       analysePos(G.chess.fen());
     }
     maybeBotMove();
+    renderChat();
     setTimeout(logLayout, 600);
   }
 
@@ -192,7 +230,7 @@
   function canSelect(sq) {
     const p = G.board[sq];
     if (!p || G.status !== 'playing' || !isLive() || promoPending) return false;
-    if (G.mode === 'bot') return p.color === G.human && G.turn === G.human && !G.botThinking;
+    if (G.mode === 'bot' || G.mode === 'online') return p.color === G.human && G.turn === G.human && !G.botThinking;
     if (settings.turns || G.variant === 'normal') return p.color === G.turn;
     return true;
   }
@@ -306,6 +344,7 @@
     G.view = G.positions.length - 1;
     G.turn = other(p.color);
     G.legal = legalMap();
+    afterPush(m);
     if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
     selected = null;
     marks.clear();
@@ -362,6 +401,7 @@
   }
 
   function onReviewed(i) {
+    reactToReview(i);
     if (i === G.moves.length - 1) G.coachTyping = false;
     tagPopIdx = i;
     if (G.view - 1 === i) renderCoach(true);
@@ -427,6 +467,7 @@
     G.positions.push(board);
     G.view = G.positions.length - 1;
     G.turn = other(p.color);
+    afterPush(m);
     if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
     selected = null;
     marks.clear();
@@ -443,7 +484,7 @@
     }
     renderAll(true);
     // Nobody can move (only possible with friendly fire off): stalemate.
-    if ((G.mode === 'bot' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) {
+    if ((G.mode !== 'local' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) {
       endGame(null, 'by stalemate');
       return;
     }
@@ -451,8 +492,11 @@
   }
 
   function endGame(winner, reason) {
+    if (G.status === 'over') return;
     G.status = 'over';
     G.over = { winner, reason };
+    hidePrompt();
+    onGameOver(winner);
     G.botThinking = false;
     clearTimeout(botTimer);
     selected = null;
@@ -462,12 +506,14 @@
     if (G.variant === 'normal') SF.cancel('play');
     const kingFx = mate || reason === 'by king capture' || reason === 'by royal self-destruction';
     setTimeout(() => sound('end'), kingFx ? 420 : 150);
-    if (motionOn() && winner && (G.mode !== 'bot' || winner === G.human)) setTimeout(confetti, kingFx ? 700 : 300);
+    if (motionOn() && winner && (G.mode === 'local' || winner === G.human)) setTimeout(confetti, kingFx ? 700 : 300);
     setTimeout(showModal, mate ? 1900 : kingFx ? 1250 : 650);
   }
 
   function undo() {
     if (!G || G.status === 'idle' || G.moves.length === 0 || promoPending) return;
+    if (G.mode === 'online' || G.streak) { snackbar(G.streak ? 'No takebacks in a streak. Win it fair and square!' : 'No takebacks in online games.'); return; }
+    if (G.mode === 'bot') trash('undo', true);
     clearTimeout(botTimer);
     G.botThinking = false;
     let n = 1;
@@ -599,6 +645,11 @@
     renderEval();
     renderCoach();
     $('#startHint').hidden = G.status !== 'idle';
+    if (G.status === 'idle') {
+      const hm = { bot: 'Pick a bot and press <b>Play</b>', streak: 'Press <b>Start streak</b> to begin', online: 'Create a room or <b>join</b> a friend', local: 'Press <b>Play</b> to start' };
+      const ht = hm[settings.mode] || hm.bot;
+      if ($('#startHintText').innerHTML !== ht) $('#startHintText').innerHTML = ht;
+    }
   }
 
   // --- Piece rendering with real motion ---------------------------------------
@@ -914,9 +965,14 @@
   }
 
   function playerInfo(color) {
+    if (G.mode === 'online') {
+      if (color === G.human) return { name: onlineName() + ' (you)', rating: '', html: initialAv(onlineName()), bg: 'var(--md-primary-container)' };
+      const nm = ON ? ON.oppName : 'Friend';
+      return { name: nm, rating: ON && !ON.peerOnline ? '· offline' : '', html: initialAv(nm), bg: 'var(--md-tertiary-container)', thinking: G.status === 'playing' && G.turn === color };
+    }
     if (G.mode === 'bot') {
       if (color === G.botColor) {
-        return { name: G.bot.name, rating: `(${levelInfo(G.variant === 'normal', G.level).elo})`, img: G.bot.img, bg: G.bot.accent, thinking: G.botThinking };
+        return { name: G.bot.name, rating: `(${levelInfo(G.variant === 'normal', G.level).elo})${G.streak ? ' · Streak ' + G.streakN : ''}`, img: G.bot.img, bg: G.bot.accent, thinking: G.botThinking };
       }
       return { name: 'You', rating: '', html: pc(color, 'p'), bg: 'var(--md-primary-container)' };
     }
@@ -1060,7 +1116,7 @@
     $('#coachText').innerHTML = text;
     $('#coachBest').innerHTML = best || '';
     $('#coach').style.setProperty('--accent', cls ? clsColor(cls) : 'var(--md-outline)');
-    const src = img || 'img/bots/coach.jpg';
+    const src = img || 'img/bots/coach.svg';
     const imgEl = $('.coach-img');
     const imgChanged = imgEl.getAttribute('src') !== src;
     if (imgChanged) imgEl.src = src;
@@ -1081,7 +1137,7 @@
       $('#coachBest').innerHTML = '';
       $('#coach').style.setProperty('--accent', 'var(--md-outline)');
       const imgEl = $('.coach-img');
-      if (imgEl.getAttribute('src') !== 'img/bots/coach.jpg') imgEl.src = 'img/bots/coach.jpg';
+      if (imgEl.getAttribute('src') !== 'img/bots/coach.svg') imgEl.src = 'img/bots/coach.svg';
       return;
     }
     const i = G.view - 1;
@@ -1099,7 +1155,7 @@
       return;
     }
     const c = E.CLASSES[r.cls];
-    const who = G.mode === 'bot' ? (m.color === G.human ? 'You' : G.bot.name) : COLOR_NAME[m.color];
+    const who = G.mode === 'bot' ? (m.color === G.human ? 'You' : G.bot.name) : G.mode === 'online' ? (m.color === G.human ? 'You' : (ON ? ON.oppName : 'Friend')) : COLOR_NAME[m.color];
     const article = /^[aeiou]/i.test(c.label) ? 'an' : 'a';
     const title = `<span class="coach-move">${sanHtml(m.color, m.san)}</span> is ${article} ${c.label.toLowerCase()} move`;
     let best = '';
@@ -1187,7 +1243,7 @@
     const playing = G.status === 'playing';
     $('#resignBtn').disabled = !playing;
     $('#drawBtn').disabled = !playing;
-    $('#undoBtn').disabled = G.status === 'idle' || !G.moves.length;
+    $('#undoBtn').disabled = G.status === 'idle' || !G.moves.length || G.mode === 'online' || G.streak;
     $('#firstBtn').disabled = $('#prevBtn').disabled = G.view === 0;
     $('#nextBtn').disabled = $('#lastBtn').disabled = isLive();
   }
@@ -1400,11 +1456,22 @@
       G.clocks[G.turn] -= now - lastTick;
       if (G.clocks[G.turn] <= 0) {
         G.clocks[G.turn] = 0;
-        cancelPromo();
-        if (drag) endDrag(null, true);
-        endGame(other(G.turn), 'on time');
+        if (G.mode === 'online' && G.turn !== G.human) {
+          // The opponent's own device decides when their flag falls; claim the win if it goes silent.
+          G.flagWait = G.flagWait || now;
+          if (now - G.flagWait > 10000) endGame(G.human, 'on time');
+        } else {
+          cancelPromo();
+          if (drag) endDrag(null, true);
+          if (G.mode === 'online' && ON) ON.room.send('flag', {});
+          endGame(other(G.turn), 'on time');
+        }
       }
       renderClocks();
+    }
+    if (G && G.status === 'playing' && G.mode === 'bot' && G.turn === G.human && !G.slowTaunted && now - G.lastMoveAt > 25000) {
+      G.slowTaunted = true;
+      trash('slow');
     }
     lastTick = now;
   }, 100);
@@ -1457,7 +1524,12 @@
       title = youWon ? 'You won!' : `${G.bot.name} won`;
       ic = youWon ? 'trophy' : 'skull';
       kind = youWon ? '' : 'lose';
-      quote = youWon ? G.bot.lose : G.bot.win;
+      quote = G.endQuote || (youWon ? G.bot.lose : G.bot.win);
+    } else if (G.mode === 'online') {
+      const youWon = winner === G.human;
+      title = youWon ? 'You won!' : `${ON ? ON.oppName : 'Your friend'} won`;
+      ic = youWon ? 'trophy' : 'skull';
+      kind = youWon ? '' : 'lose';
     } else title = `${COLOR_NAME[winner]} won!`;
     $('#modalTitle').textContent = title;
     $('#modalSub').textContent = reason;
@@ -1475,6 +1547,19 @@
     $('#modalQuote').innerHTML = quote ? `<img src="${G.bot.img}" alt=""><span>“${esc(quote)}”</span>` : '';
     $('#reviewTable').hidden = !settings.coach || !G.moves.length;
     $('#reviewTable').innerHTML = settings.coach && G.moves.length ? reviewSummary() : '';
+    // Streak / online extras
+    const sb = $('#modalStreak');
+    sb.hidden = !G.streak;
+    if (G.streak) {
+      const st = streakOf(G.variant);
+      sb.className = 'modal-streak ' + (G.streakResult || '');
+      sb.innerHTML = G.streakResult === 'win'
+        ? `${icon('streak')}<span><b>Streak: ${st.cur}</b>${st.cur >= st.best ? ' · New best!' : ' · Best ' + st.best}</span>`
+        : G.streakResult === 'draw' ? `${icon('streak')}<span><b>Draw. The streak survives</b> (${st.cur}). Try this bot again.</span>`
+        : `${icon('streak')}<span><b>Streak over at ${G.streakN - 1}</b> · Best ${st.best}</span>`;
+    }
+    $('#rematchLabel').textContent = G.streak ? (G.streakResult === 'win' ? 'Next opponent' : G.streakResult === 'draw' ? 'Try again' : 'New streak') : G.mode === 'online' ? (ON && ON.peerWants ? 'Accept rematch' : 'Rematch') : 'Rematch';
+    $('#rematchBtn').disabled = G.mode === 'online' && (!ON || ON.left);
     openDialog($('#modal'));
   }
 
@@ -1498,6 +1583,21 @@
       if (actx.state === 'suspended') actx.resume();
     } catch (_) { return; }
     const t = actx.currentTime;
+    if (type === 'talk') { // two quick "blip-blip" chat tones
+      [[660, 0], [990, 0.07]].forEach(([freq, d]) => {
+        const o = actx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, t + d);
+        const g = actx.createGain();
+        g.gain.setValueAtTime(0.0001, t + d);
+        g.gain.exponentialRampToValueAtTime(0.16, t + d + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.09);
+        o.connect(g).connect(actx.destination);
+        o.start(t + d);
+        o.stop(t + d + 0.1);
+      });
+      return;
+    }
     if (type === 'nope') {
       const o = actx.createOscillator();
       o.type = 'sine';
@@ -1592,6 +1692,368 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Hooks after every move: online sync + trash talk
+  // ---------------------------------------------------------------------------
+  function afterPush(m) {
+    const i = G.moves.length - 1;
+    G.lastMoveAt = performance.now();
+    G.slowTaunted = false;
+    G.flagWait = 0;
+    if (G.mode === 'online' && ON && m.color === G.human && !applyingRemote) {
+      ON.room.send('move', { n: i, from: m.from, to: m.to, promo: m.promo || null, clock: Math.round(G.clocks[m.color]) });
+    }
+    if (G.mode !== 'bot' || !settings.trash) return;
+    if (m.color === G.botColor) {
+      if (m.captured && m.captured.color === G.human && m.captured.type === 'q') trash('botTakesQueen', true);
+      else if (m.check && Math.random() < 0.6) trash('botCheck');
+      else if (m.captured && m.captured.color === G.human && Math.random() < 0.45) trash('botCaptures');
+    } else {
+      if (m.friendly) trash('friendlyFire', true);
+      else if (m.captured && Math.random() < 0.3) trash('youCapture');
+      // Illegal Chess grades moves synchronously: react once the move has animated.
+      if (G.variant !== 'normal') { const game = G; setTimeout(() => { if (G === game && G.moves[i] === m) reactToReview(i); }, 450); }
+    }
+  }
+
+  function reactToReview(i) {
+    if (!G || G.mode !== 'bot' || !settings.trash || G.status === 'idle') return;
+    const m = G.moves[i];
+    if (!m || m._reacted) return;
+    const r = rev(i);
+    if (!r) return;
+    m._reacted = true;
+    if (m.color === G.human) {
+      if (m.friendly) return; // already roasted for friendly fire
+      if (r.cls === 'blunder' && Math.random() < 0.9) trash('youBlunder', true);
+      else if (r.cls === 'miss' && Math.random() < 0.55) trash('youMiss');
+      else if ((r.cls === 'brilliant' || r.cls === 'great') && Math.random() < 0.7) trash('youGreat', true);
+    } else if (G.variant === 'normal' && i === G.moves.length - 1) {
+      const ev = G.evals.get(m.fenAfter);
+      if (ev && !(ev instanceof Promise)) {
+        const w = N.winFor(ev, G.botColor);
+        if (w > 88 && Math.random() < 0.3) trash('winning');
+        else if (w < 12 && Math.random() < 0.35) trash('losing');
+      }
+    } else if (i === G.moves.length - 1) {
+      const adv = material(G.board, G.botColor) - material(G.board, G.human);
+      if (adv >= 9 && Math.random() < 0.25) trash('winning');
+      else if (adv <= -9 && Math.random() < 0.3) trash('losing');
+    }
+  }
+
+  function onGameOver(winner) {
+    G.endQuote = null;
+    if (G.streak) {
+      const st = streakOf(G.variant);
+      if (winner === G.human) { st.cur += 1; st.best = Math.max(st.best, st.cur); G.streakResult = 'win'; }
+      else if (!winner) G.streakResult = 'draw';
+      else { G.streakResult = 'lose'; st.cur = 0; }
+      saveStreaks();
+    }
+    if (G.mode === 'bot' && settings.trash) {
+      const ev = !winner ? 'draw' : winner === G.human ? 'botLoses' : 'botWins';
+      G.endQuote = Trash.line(G.bot.id, ev);
+      setTimeout(() => showTalk(G.endQuote, G.botColor), 350);
+    }
+  }
+
+  // --- Speech bubbles ---
+  function trash(ev, force) {
+    if (!settings.trash || !G || G.mode !== 'bot' || G.status !== 'playing') return;
+    const now = Date.now();
+    if (!force && now - trashAt < 7000) return;
+    if (force && now - trashAt < 600) return;
+    const text = Trash.line(G.bot.id, ev);
+    if (!text) return;
+    trashAt = now;
+    showTalk(text, G.botColor);
+  }
+  function barFor(color) { return $('#barBottom').dataset.color === color ? $('#barBottom') : $('#barTop'); }
+  function showTalk(text, color, mine) {
+    const bar = barFor(color);
+    const el = $('[data-talk]', bar);
+    el.textContent = text;
+    el.classList.toggle('mine', !!mine);
+    el.classList.toggle('below', bar.id === 'barTop');
+    el.hidden = false;
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    sound('talk');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 260); }, Math.min(6000, 2600 + text.length * 45));
+  }
+  function hideTalk() { $$('[data-talk]').forEach((el) => { clearTimeout(el._t); el.hidden = true; el.classList.remove('out'); }); }
+
+  // --- Prompt (draw offers, rematches) ---
+  let promptCb = null;
+  function showPrompt(text, yes, no, onYes, onNo) {
+    $('#promptText').textContent = text;
+    $('#promptYes').textContent = yes;
+    $('#promptNo').textContent = no;
+    promptCb = { onYes, onNo };
+    const el = $('#prompt');
+    el.hidden = false;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    sound('talk');
+  }
+  function hidePrompt() { const el = $('#prompt'); if (el) { el.hidden = true; el.classList.remove('show'); } promptCb = null; }
+  $('#promptYes').addEventListener('click', () => { const cb = promptCb; hidePrompt(); if (cb && cb.onYes) cb.onYes(); });
+  $('#promptNo').addEventListener('click', () => { const cb = promptCb; hidePrompt(); if (cb && cb.onNo) cb.onNo(); });
+
+  // ---------------------------------------------------------------------------
+  // Streak mode
+  // ---------------------------------------------------------------------------
+  function renderStreakCard() {
+    const v = settings.variant, st = streakOf(v);
+    const nx = streakOpponent(v, st.cur);
+    $('#streakCur').textContent = st.cur;
+    $('#streakBest').textContent = st.best;
+    $('#streakTitle').textContent = st.cur ? `${st.cur} win${st.cur === 1 ? '' : 's'} in a row` : 'Win streak';
+    $('#streakNextImg').src = nx.bot.img;
+    $('#streakNextImg').style.background = nx.bot.accent;
+    $('#streakNextName').textContent = nx.bot.name;
+    const L = levelInfo(v === 'normal', nx.level);
+    $('#streakNextLvl').textContent = `Level ${nx.level} · ${L.label} · ${L.elo}`;
+    let lad = '';
+    for (let k = 0; k < 10; k++) lad += `<i class="${k < st.cur ? 'done' : k === st.cur ? 'next' : ''}${k < st.best && k >= st.cur ? ' best' : ''}" title="Game ${k + 1}"></i>`;
+    $('#streakLadder').innerHTML = lad;
+    $('#streakReset').hidden = !st.cur && !st.best;
+  }
+  $('#streakReset').addEventListener('click', () => {
+    const st = streakOf(settings.variant);
+    if (st.cur) st.cur = 0; else st.best = 0;
+    saveStreaks();
+    syncSettingsUI();
+    if (G.status === 'idle') createGame('idle');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Online multiplayer
+  // ---------------------------------------------------------------------------
+  const onlineName = () => (settings.name || '').trim().slice(0, 16) || 'Player';
+  const initialAv = (name) => `<span class="initial">${esc((name || '?').trim().charAt(0).toUpperCase() || '?')}</span>`;
+
+  function bindRoom(room) {
+    ON = { room, role: room.role, oppName: '', peerOnline: true, wantRematch: false, peerWants: false, drawOffered: false, peerDraw: false, left: false, error: '' };
+    room.pingInfo = () => (G && G.mode === 'online' ? G.moves.length : 0);
+    room.on('links', (n) => { console.log('IC-NET links ' + n + ' room ' + room.code); renderNet(); });
+    room.on('status', (st) => { if (ON && ON.room === room) { ON.status = st; renderNet(); } });
+    room.on('error', (msg) => { if (!ON || ON.room !== room) return; room.leave(); ON = null; netError(msg); syncSettingsUI(); });
+    room.on('start', (info) => { if (ON && ON.room === room) startOnline(info); });
+    room.on('peer', (online) => {
+      if (!ON || ON.room !== room) return;
+      ON.peerOnline = online;
+      if (G.mode === 'online') { renderBars(); if (G.status === 'playing') snackbar(online ? `${ON.oppName} is back.` : `${ON.oppName} lost connection. Waiting…`); }
+    });
+    room.on('msg', (t, m) => { if (ON && ON.room === room) onNetMsg(t, m); });
+    renderNet();
+  }
+
+  function netHost() {
+    netLeave();
+    netError('');
+    const color = settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color;
+    bindRoom(Net.host({ variant: settings.variant, time: Number(settings.time), hostColor: color, rules: { friendly: !!settings.friendly, knightJump: !!settings.knights } }, { name: onlineName() }));
+    syncSettingsUI();
+  }
+  function netJoin() {
+    const code = Net.cleanCode($('#joinCode').value);
+    if (code.length !== 6) { netError('Room codes have 6 letters and numbers.'); $('#joinCode').focus(); return; }
+    netLeave();
+    netError('');
+    bindRoom(Net.join(code, { name: onlineName() }));
+    syncSettingsUI();
+  }
+  function netLeave() {
+    if (ON) { ON.room.leave(); ON = null; }
+    renderChat();
+    if ($('#onlineOptions')) { renderNet(); }
+  }
+  function netError(msg) { const el = $('#netError'); el.textContent = msg; el.hidden = !msg; }
+
+  function renderNet() {
+    const card = $('#roomCard');
+    $('#olStart').hidden = !!ON;
+    card.hidden = !ON;
+    if (!ON) return;
+    const r = ON.room, links = r.linkCount(), total = r.links.length;
+    const inGame = G && G.mode === 'online' && r.started;
+    $('#roomCode').textContent = r.code;
+    $('#roomLabel').textContent = r.role === 'host' ? 'Your room code' : 'Joining room';
+    $('#roomActions').hidden = r.role !== 'host' || r.started;
+    let text;
+    if (!links) text = 'Connecting to game servers';
+    else if (inGame) text = `Playing ${ON.oppName}`;
+    else if (r.role === 'host') text = 'Waiting for your friend to join';
+    else text = ON.status === 'found' ? 'Room found. Joining' : 'Looking for the room';
+    $('#roomStatusText').textContent = text;
+    $('#roomStatus').classList.toggle('live', !!inGame);
+    $('#roomLinks').innerHTML = `${icon('tower')}<span>${links ? `Connected to ${links} of ${total} relay servers` : 'Connecting…'}</span>`;
+    $('#roomLinks').classList.toggle('bad', !links);
+    $('#leaveLabel').textContent = inGame ? 'Leave game' : 'Cancel';
+  }
+
+  function startOnline(info) {
+    ON.oppName = info.oppName || 'Friend';
+    ON.wantRematch = ON.peerWants = ON.drawOffered = ON.peerDraw = false;
+    ON.peerOnline = true;
+    if (info.variant === 'normal' || info.variant === 'illegal') settings.variant = info.variant;
+    saveSettings();
+    syncSettingsUI();
+    if (homeOpen()) hideHome();
+    closeDialog($('#modal'), true);
+    startGame({ mode: 'online', human: info.color, time: info.time, rules: info.rules });
+    renderNet();
+    snackbar(info.game > 1 ? `Rematch! You are ${info.color === 'w' ? 'White' : 'Black'} now.` : `${ON.oppName} joined. You are ${info.color === 'w' ? 'White' : 'Black'}.`);
+    sound('start');
+  }
+
+  let lastSyncAsk = 0;
+  function askSync() { if (Date.now() - lastSyncAsk > 4000 && ON) { lastSyncAsk = Date.now(); ON.room.send('sync?', {}); } }
+
+  function applyRemote(from, to, promo) {
+    const pc0 = G.board[from];
+    if (!pc0 || pc0.color !== other(G.human) || G.turn !== pc0.color) return false;
+    if (G.variant !== 'normal' && !E.canReach(G.board, from, to, G.rulesO || rules())) return false;
+    if (G.variant === 'normal' && !(G.legal.get(from) && G.legal.get(from).has(to))) return false;
+    if (!isLive()) G.view = G.positions.length - 1;
+    if (drag) endDrag(null, true);
+    cancelPromo();
+    selected = null;
+    const n = G.moves.length;
+    applyingRemote = true;
+    try { makeMove(from, to, promo || null); } finally { applyingRemote = false; }
+    return G.moves.length === n + 1;
+  }
+
+  function onNetMsg(t, m) {
+    const opp = G ? other(G.human) : 'b';
+    const live = G && G.mode === 'online';
+    switch (t) {
+      case 'move':
+        if (!live) return;
+        if (m.n < G.moves.length) return;
+        if (m.n > G.moves.length || G.status !== 'playing' || G.turn !== opp) { askSync(); return; }
+        if (!applyRemote(m.from, m.to, m.promo)) { askSync(); return; }
+        if (typeof m.clock === 'number' && G.time) { G.clocks[opp] = m.clock; renderClocks(); }
+        ON.peerDraw = false;
+        return;
+      case 'ping':
+        if (live && m.n > G.moves.length) askSync();
+        return;
+      case 'sync?':
+        if (live) ON.room.send('sync', { moves: G.moves.map((x) => [x.from, x.to, x.promo || null]), clocks: G.clocks, over: G.over });
+        return;
+      case 'sync':
+        if (!live || !Array.isArray(m.moves)) return;
+        for (let k = G.moves.length; k < m.moves.length && G.status === 'playing'; k++) {
+          const [f, to, pr] = m.moves[k];
+          if (!applyRemote(f, to, pr)) break;
+        }
+        if (m.clocks && G.time) { G.clocks[opp] = m.clocks[opp]; renderClocks(); }
+        if (m.over && G.status === 'playing') endGame(m.over.winner, m.over.reason);
+        return;
+      case 'resign':
+        if (live && G.status === 'playing') { snackbar(`${ON.oppName} resigned.`); endGame(G.human, 'by resignation'); }
+        return;
+      case 'flag':
+        if (live && G.status === 'playing') { G.clocks[opp] = 0; endGame(G.human, 'on time'); }
+        return;
+      case 'draw':
+        if (!live || G.status !== 'playing') return;
+        if (ON.drawOffered) { ON.room.send('draw-yes', {}); endGame(null, 'by agreement'); return; }
+        ON.peerDraw = true;
+        showPrompt(`${ON.oppName} offers a draw.`, 'Accept', 'Decline',
+          () => { if (G.status === 'playing') { ON.room.send('draw-yes', {}); endGame(null, 'by agreement'); } },
+          () => { ON.peerDraw = false; ON.room.send('draw-no', {}); });
+        return;
+      case 'draw-yes':
+        if (live && G.status === 'playing' && ON.drawOffered) endGame(null, 'by agreement');
+        return;
+      case 'draw-no':
+        ON.drawOffered = false;
+        snackbar(`${ON.oppName} declined the draw.`);
+        return;
+      case 'chat':
+        if (typeof m.text === 'string' && G) showTalk(m.text.slice(0, 80), opp);
+        return;
+      case 'rematch':
+        ON.peerWants = true;
+        if (ON.wantRematch) { if (ON.role === 'host') ON.room.rematch(); return; }
+        if (!$('#modal').hidden) $('#rematchLabel').textContent = 'Accept rematch';
+        showPrompt(`${ON.oppName} wants a rematch!`, 'Play again', 'No thanks', () => requestRematch(), () => {});
+        return;
+      case 'bye':
+        ON.left = true;
+        snackbar(`${ON.oppName} left the game.`);
+        if (live && G.status === 'playing') endGame(G.human, 'by abandonment');
+        else if (!$('#modal').hidden) $('#rematchBtn').disabled = true;
+        return;
+    }
+  }
+
+  function requestRematch() {
+    if (!ON || ON.left) return;
+    ON.wantRematch = true;
+    ON.room.send('rematch', {});
+    if (ON.role === 'host' && ON.peerWants) { ON.room.rematch(); return; }
+    $('#rematchLabel').textContent = 'Waiting…';
+    snackbar(`Rematch request sent to ${ON.oppName}.`);
+  }
+
+  // Quick chat (online): friendly lines, plus taunts when trash talk is on.
+  function renderChat() {
+    const el = $('#quickChat');
+    const on = G && G.mode === 'online' && !!ON;
+    el.hidden = !on;
+    if (!on) return;
+    const pool = settings.trash ? [...Trash.TAUNTS].sort(() => Math.random() - 0.5).slice(0, 4) : [];
+    const lines = [...Trash.NICE.slice(0, settings.trash ? 3 : 6), ...pool];
+    el.innerHTML = `<span class="qc-ico">${icon('chat')}</span>` + lines.map((l) => `<button class="chip qc rip${pool.includes(l) ? ' taunt' : ''}">${esc(l)}</button>`).join('');
+  }
+  $('#quickChat').addEventListener('click', (e) => {
+    const b = e.target.closest('.qc');
+    if (!b || !ON) return;
+    const now = Date.now();
+    if (now - chatAt < 1200) return;
+    chatAt = now;
+    ON.room.send('chat', { text: b.textContent });
+    showTalk(b.textContent, G.human, true);
+    if (b.classList.contains('taunt')) renderChat();
+  });
+
+  $('#optName').value = settings.name || '';
+  $('#optName').addEventListener('input', (e) => { settings.name = e.target.value.slice(0, 16); saveSettings(); });
+  $('#hostBtn').addEventListener('click', netHost);
+  $('#joinBtn').addEventListener('click', netJoin);
+  $('#joinCode').addEventListener('input', (e) => { const v = Net.cleanCode(e.target.value); if (v !== e.target.value) e.target.value = v; });
+  $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
+  $('#leaveRoom').addEventListener('click', () => {
+    const inGame = G && G.mode === 'online' && G.status === 'playing';
+    if (inGame) { ON.room.send('resign', {}); endGame(other(G.human), 'by resignation'); }
+    netLeave();
+    syncSettingsUI();
+  });
+  function copyText(text) {
+    try { if (window.AndroidBridge && AndroidBridge.copy) { AndroidBridge.copy(text); return Promise.resolve(); } } catch (_) { /* ignore */ }
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (_) { /* ignore */ }
+    ta.remove();
+    return Promise.resolve();
+  }
+  const inviteText = () => `Play ${settings.variant === 'normal' ? 'chess' : 'Illegal Chess'} with me! Open Illegal Chess → Online → Join, and enter code ${ON.room.code}`;
+  $('#copyCode').addEventListener('click', () => { if (ON) copyText(ON.room.code).then(() => snackbar('Code copied.'), () => snackbar('Code: ' + ON.room.code)); });
+  $('#shareCode').addEventListener('click', () => {
+    if (!ON) return;
+    const text = inviteText();
+    try { if (window.AndroidBridge && AndroidBridge.share) { AndroidBridge.share(text); return; } } catch (_) { /* ignore */ }
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else copyText(text).then(() => snackbar('Invite copied. Paste it to your friend.'));
+  });
+  window.addEventListener('beforeunload', () => { if (ON) ON.room.leave(); });
+
+  // ---------------------------------------------------------------------------
   // Panel / settings UI
   // ---------------------------------------------------------------------------
   function moveIndicator() {
@@ -1612,6 +2074,7 @@
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('#tab-new').hidden = name !== 'new';
     $('#tab-moves').hidden = name !== 'moves';
+    if (name === 'new') setTimeout(logLayout, 450);
     $$('.rail-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === 'play'));
     moveIndicator();
     if (was !== name && motionOn()) {
@@ -1643,12 +2106,23 @@
     buildBotPicker();
     const normal = sNormal();
     const seg = (id, key) => $$(`#${id} button`).forEach((b) => b.classList.toggle('on', String(settings[key]) === b.dataset.val));
-    seg('optMode', 'mode');
+    $$('#optMode button').forEach((b) => b.classList.toggle('on', settings.mode === b.dataset.val));
     seg('optColor', 'color');
     seg('optTime', 'time');
     seg('optBot', botKey());
     seg('optSet', 'set');
-    $('#botOptions').hidden = settings.mode !== 'bot';
+    const mode = settings.mode;
+    $('#botOptions').hidden = mode !== 'bot';
+    $('#streakOptions').hidden = mode !== 'streak';
+    $('#onlineOptions').hidden = mode !== 'online';
+    $('#colorOptions').hidden = mode === 'local' || (mode === 'online' && !!ON);
+    $('#timeOptions').hidden = mode === 'online' && !!ON;
+    $('#playDock').hidden = mode === 'online';
+    $('#trashRow').hidden = mode === 'local';
+    $('#optTrash').checked = !!settings.trash;
+    $('#trashSub').textContent = mode === 'online' ? 'Unlock taunts in the quick chat. Roast your friend.' : 'Your opponent roasts you while you play.';
+    if (mode === 'streak') renderStreakCard();
+    if (mode === 'online') renderNet();
     document.documentElement.dataset.variant = settings.variant;
     $('#variantName').textContent = normal ? 'Normal Chess' : 'Illegal Chess';
     $('#variantSub').textContent = normal ? 'Classic rules · Stockfish 19' : 'Any piece, any square';
@@ -1670,7 +2144,7 @@
     $('#lvlValue').textContent = lvl;
     $('#lvlReadout').innerHTML = `Level ${lvl} · <b>${L.label}</b> · ${L.elo}`;
     $('#optTurns').checked = settings.turns;
-    $('#optTurns').closest('.list-item').hidden = settings.mode === 'bot' || normal;
+    $('#optTurns').closest('.list-item').hidden = settings.mode !== 'local' || normal;
     $('#optFriendly').checked = settings.friendly;
     $('#optFriendly').closest('.list-item').hidden = normal;
     $('#optKnights').checked = settings.knights;
@@ -1678,7 +2152,8 @@
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
     $('#optSound').checked = settings.sound;
-    $('#playLabel').textContent = settings.mode === 'bot' ? `Play vs ${shortName(bot)}` : 'Play';
+    const sk = streakOf(settings.variant);
+    $('#playLabel').textContent = settings.mode === 'bot' ? `Play vs ${shortName(bot)}` : settings.mode === 'streak' ? (sk.cur ? `Continue streak (${sk.cur})` : 'Start streak') : 'Play';
   }
 
   function onSettingsChanged() {
@@ -1696,7 +2171,14 @@
       onSettingsChanged();
     });
   }
-  bindSeg('optMode', 'mode');
+  $('#optMode').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || settings.mode === b.dataset.val) return;
+    settings.mode = b.dataset.val;
+    onSettingsChanged();
+    setTimeout(logLayout, 450);
+  });
+  $('#optTrash').addEventListener('change', (e) => { settings.trash = e.target.checked; saveSettings(); renderChat(); if (!settings.trash) hideTalk(); });
   bindSeg('optColor', 'color');
   bindSeg('optTime', 'time', true);
   bindSeg('optBot', 'bot');
@@ -1716,9 +2198,14 @@
     });
   });
 
-  $('#playBtn').addEventListener('click', startGame);
-  $('#rematchBtn').addEventListener('click', () => { closeDialog($('#modal'), true); startGame(); });
-  $('#newGameBtn2').addEventListener('click', () => { closeDialog($('#modal')); showTab('new'); });
+  $('#playBtn').addEventListener('click', () => startGame());
+  $('#rematchBtn').addEventListener('click', () => {
+    if (G.mode === 'online') { requestRematch(); return; }
+    closeDialog($('#modal'), true);
+    if (G.streak) syncSettingsUI();
+    startGame();
+  });
+  $('#newGameBtn2').addEventListener('click', () => { closeDialog($('#modal')); if (G.mode === 'online') netLeave(); showTab('new'); syncSettingsUI(); });
   $('#modalClose').addEventListener('click', () => closeDialog($('#modal')));
 
   $('#undoBtn').addEventListener('click', undo);
@@ -1741,7 +2228,8 @@
     }
     disarmResign();
     cancelPromo();
-    const loser = G.mode === 'bot' ? G.human : G.turn;
+    const loser = G.mode === 'bot' || G.mode === 'online' ? G.human : G.turn;
+    if (G.mode === 'online' && ON) ON.room.send('resign', {});
     endGame(other(loser), 'by resignation');
   });
   function disarmResign() {
@@ -1754,6 +2242,14 @@
 
   $('#drawBtn').addEventListener('click', () => {
     if (G.status !== 'playing') return;
+    if (G.mode === 'online') {
+      if (!ON) return;
+      if (ON.peerDraw) { ON.room.send('draw-yes', {}); endGame(null, 'by agreement'); return; }
+      ON.drawOffered = true;
+      ON.room.send('draw', {});
+      snackbar(`Draw offer sent to ${ON.oppName}.`);
+      return;
+    }
     if (G.mode === 'bot' && G.variant === 'normal') {
       const ev = lastEval || { cp: 0 };
       const botWin = N.winFor(ev, G.botColor);
@@ -1900,8 +2396,11 @@
     const p = $('#playBtn').getBoundingClientRect();
     const center = (sel) => { const r = $(sel).getBoundingClientRect(); return r.width ? [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] : null; };
     const home = homeOpen() ? { illegal: center('#homeIllegal'), normal: center('#homeNormal') } : null;
+    const vis = (sel) => { const el = $(sel); return el && el.offsetParent !== null && !homeOpen() ? center(sel) : null; };
     console.log('IC-LAYOUT ' + JSON.stringify({
       home,
+      modes: !homeOpen() && !$('#tab-new').hidden ? { streak: vis('#optMode [data-val=streak]'), online: vis('#optMode [data-val=online]'), bot: vis('#optMode [data-val=bot]') } : null,
+      host: vis('#hostBtn'), newtab: vis('.tab[data-tab=new]'), vh: window.innerHeight,
       dpr: window.devicePixelRatio, board: [b.left, b.top, b.width].map(Math.round),
       play: p.width && !homeOpen() ? [Math.round(p.left + p.width / 2), Math.round(p.top + p.height / 2)] : null, scrollY: Math.round(window.scrollY),
     }));
@@ -1946,6 +2445,10 @@
   function chooseVariant(v) {
     const resume = G && G.variant === v && G.status === 'playing';
     sound('whoosh');
+    if (!resume && ON && !(G.mode === 'online' && G.variant === v && G.status === 'over')) {
+      if (G.mode === 'online' && G.status === 'playing') ON.room.send('resign', {});
+      netLeave();
+    }
     if (!resume) {
       settings.variant = v;
       saveSettings();
@@ -2002,6 +2505,8 @@
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveIndicator);
   setTimeout(logLayout, 800);
   console.log('IllegalChess ready ' + window.innerWidth + 'x' + window.innerHeight);
+  // Tell the Android wrapper to drop its native splash once the first frame is on screen.
+  requestAnimationFrame(() => requestAnimationFrame(() => { try { window.AndroidBridge && AndroidBridge.ready && AndroidBridge.ready(); } catch (e) {} }));
 
   // Exposed for debugging, tests and the Android app's back button.
   const api = {
@@ -2024,4 +2529,7 @@
     },
   };
   window.IllegalChess = api;
+  // Re-log tap targets after scrolling (the Android UI test reads them from logcat).
+  let scrollLogT;
+  window.addEventListener('scroll', () => { clearTimeout(scrollLogT); scrollLogT = setTimeout(logLayout, 500); }, { passive: true });
 })();

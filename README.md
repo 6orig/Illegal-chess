@@ -22,6 +22,25 @@ python3 -m http.server 8000
 
 ## Features
 
+### Game modes (both variants)
+- **vs AI**: pick a bot and its strength, then press Play.
+- **🔥 Streak**: how many bots can you beat in a row? Every win brings a new opponent one level stronger
+  (level 1 → 10, ending with full-strength Stockfish in Normal Chess). One loss ends the streak, a draw
+  keeps it. No takebacks. Your current and best streaks are saved for each variant.
+- **🌐 Online**: play a friend on another phone or computer. Tap **Create room** and send the 6-letter code
+  (Copy / Share), and your friend taps **Join**. It works with Illegal Chess (with your house rules) and
+  Normal Chess, with clocks, resign, draw offers, rematches (colours swap) and quick-chat bubbles. There's
+  no server of our own: moves go through three free public MQTT brokers at once and are acknowledged
+  and re-sent until they arrive, so a flaky connection or a broker going down doesn't break the game.
+  If someone drops out, the game resyncs when they come back.
+- **Pass & Play**: two players on one device.
+
+### 😈 Trash-talk mode
+On by default (switch it off under New game). Every bot has its own personality and roasts you in a
+speech bubble: when you blunder, miss a win, hang your queen, eat your own pieces, take back a move or
+think for too long. It also gloats when it's winning, panics when it's losing, and gets grudging respect
+when you play a brilliant move. In online games it unlocks taunts in the quick chat.
+
 ### Normal Chess (vs Stockfish)
 - All the rules: check, checkmate, castling, en passant, promotion, stalemate, threefold repetition,
   the 50-move rule and insufficient material (via [chess.js](https://github.com/jhlywa/chess.js)).
@@ -84,16 +103,19 @@ python3 -m http.server 8000
 - `js/sf.js`, `js/sf/`: the Stockfish 19 WASM engine and its worker wrapper
 - `js/vendor/chess.min.js`: chess.js (rules for Normal Chess)
 - `css/glass.css`: the liquid glass layer, the home menu and extra animations
+- `css/play.css`: game modes, streak card, online rooms, speech bubbles and quick chat
+- `js/net.js`, `js/mqtt-lite.js`: online rooms over public MQTT brokers (WebSocket)
+- `js/trash.js`: the bots' trash-talk lines
 - `fonts/`: Roboto Flex · `img/logo.svg`: the logo
 - `css/pieces.css`, `pieces/`: piece sets (see `ASSETS-LICENSE.md`)
-- `img/bots/`: bot and coach portraits
+- `img/bots/`: bot and coach portraits (original vector art)
 
 ## 📱 Android app (APK)
 
 **Download:** [Latest APK release](https://github.com/realmenotenigg1a-ai/Illegal-chess/releases/tag/apk-latest). Open `IllegalChess.apk` on your phone and allow "install unknown apps" if asked. It works offline and needs Android 5.0 or newer.
 
 How it's built:
-- `android/` holds a small native app that shows the game in a full-screen WebView. The web files are copied into the APK and served from a virtual `https://appassets.androidplatform.net` origin, so Web Workers and WASM (Stockfish) work and no internet is needed. On Android 12+ it passes your wallpaper colour to the game (Material You), follows dark mode, tints the system bars, and has an adaptive and themed icon. The back button closes dialogs first.
+- `android/` holds a small native app that shows the game in a full-screen WebView. The web files are copied into the APK and served from a virtual `https://appassets.androidplatform.net` origin, so Web Workers and WASM (Stockfish) work and no internet is needed (except for Online games). A native splash screen covers the WebView's cold start. On Android 12+ it passes your wallpaper colour to the game (Material You), follows dark mode, tints the system bars, and has an adaptive and themed icon. The back button closes dialogs first.
 - `android/build.sh` builds the APK with the plain Android SDK tools (no Gradle needed).
 - `.github/workflows/android.yml` runs on every push that changes the game. It builds the APK, publishes it to the **apk-latest** release, and then installs it on an Android 14 emulator to test it.
 - **Signing:** builds use the debug key in the repo (`android/debug.p12`, password `android`). Updates install over each other, but the key isn't secret, so it's fine for sharing with friends and not for the Play Store. To use your own key, add the repo secrets `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.

@@ -14,12 +14,13 @@ html.glass .liquid-bg {
     radial-gradient(60% 50% at 100% 0%, color-mix(in srgb, var(--md-secondary-container) 70%, transparent), transparent 70%),
     var(--md-surface);
 }
-html.glass .blob { display: block; filter: blur(70px); opacity: .5; }
+/* Blobs are soft radial gradients (no blur filter): they look the same and cost almost nothing to move. */
+html.glass .blob { display: block; opacity: .55; background: radial-gradient(closest-side, var(--c) 0%, color-mix(in srgb, var(--c) 45%, transparent) 45%, transparent 100%) !important; }
 html.glass.dark .blob { opacity: .32; }
-.b1 { width: 48vmax; height: 48vmax; left: -14vmax; top: -18vmax; background: var(--md-primary); animation: drift1 28s ease-in-out infinite alternate; }
-.b2 { width: 40vmax; height: 40vmax; right: -12vmax; bottom: -16vmax; background: var(--md-tertiary); animation: drift2 32s ease-in-out infinite alternate; }
-.b3 { width: 30vmax; height: 30vmax; right: 18%; top: -10vmax; background: var(--md-secondary); opacity: .35 !important; animation: drift3 24s ease-in-out infinite alternate; }
-.b4 { width: 26vmax; height: 26vmax; left: 20%; bottom: -12vmax; background: var(--md-primary-container); animation: drift1 36s ease-in-out infinite alternate-reverse; }
+.b1 { width: 64vmax; height: 64vmax; left: -24vmax; top: -28vmax; --c: var(--md-primary); animation: drift1 28s ease-in-out infinite alternate; }
+.b2 { width: 56vmax; height: 56vmax; right: -20vmax; bottom: -24vmax; --c: var(--md-tertiary); animation: drift2 32s ease-in-out infinite alternate; }
+.b3 { width: 30vmax; height: 30vmax; right: 18%; top: -10vmax; --c: var(--md-secondary); opacity: .35 !important; animation: drift3 24s ease-in-out infinite alternate; }
+.b4 { width: 26vmax; height: 26vmax; left: 20%; bottom: -12vmax; --c: var(--md-primary-container); animation: drift1 36s ease-in-out infinite alternate-reverse; }
 @keyframes drift1 { to { transform: translate(14vmax, 10vmax) scale(1.15); } }
 @keyframes drift2 { to { transform: translate(-16vmax, -8vmax) scale(.9); } }
 @keyframes drift3 { to { transform: translate(-10vmax, 12vmax) scale(1.2); } }
@@ -34,7 +35,8 @@ html.glass {
   --glass-rim: rgba(255, 255, 255, .75);
   --glass-rim-2: rgba(255, 255, 255, .18);
   --glass-shadow: 0 10px 36px rgba(0, 0, 0, .10), 0 2px 6px rgba(0, 0, 0, .05);
-  --glass-blur: blur(26px) saturate(1.9);
+  --glass-blur: blur(22px) saturate(1.8);
+  --glass-card: linear-gradient(160deg, color-mix(in srgb, var(--md-surface-container-lowest) 78%, transparent), color-mix(in srgb, var(--md-surface) 58%, transparent));
 }
 html.glass.dark {
   --glass-bg: color-mix(in srgb, var(--md-surface) 46%, transparent);
@@ -43,24 +45,23 @@ html.glass.dark {
   --glass-rim: rgba(255, 255, 255, .26);
   --glass-rim-2: rgba(255, 255, 255, .06);
   --glass-shadow: 0 12px 40px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .3);
+  --glass-card: linear-gradient(160deg, color-mix(in srgb, var(--md-surface-container-high) 70%, transparent), color-mix(in srgb, var(--md-surface) 55%, transparent));
 }
 
+/* Performance: backdrop blur only where detailed content can sit behind the glass
+   (dialogs, snackbar, topbar). Panels and cards sit on the soft wallpaper, where a blur
+   would be invisible but expensive, so they get a frosted tint instead. */
 html.glass .panel,
 html.glass .dialog,
 html.glass .home-card,
 html.glass .topbar,
 html.glass .snackbar {
   background: var(--glass-bg);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-2), var(--glass-shadow);
   border: 1px solid var(--glass-rim-2);
 }
-/* Real refraction (bends the backdrop near the edges) where supported. Invalid → ignored. */
-html.glass:not(.lite) .dialog,
-html.glass:not(.lite) .home-card {
-  backdrop-filter: url(#lg-refract) blur(18px) saturate(1.9);
-}
+html.glass .dialog, html.glass .topbar, html.glass .snackbar { -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+html.glass .panel, html.glass .home-card { background: var(--glass-card); }
 html.glass .dialog { background: var(--glass-bg-strong); }
 html.glass .snackbar { background: color-mix(in srgb, var(--md-inverse-surface) 72%, transparent); color: var(--md-inverse-on-surface); border-color: rgba(255,255,255,.12); }
 
@@ -77,7 +78,7 @@ html.glass .home-card::before {
 html.glass.dark .panel::before, html.glass.dark .dialog::before, html.glass.dark .home-card::before { opacity: .35; }
 html.glass .panel { position: relative; }
 html.glass .rail { background: transparent; }
-html.glass .scrim { background: color-mix(in srgb, var(--md-scrim) 28%, transparent); -webkit-backdrop-filter: blur(4px) saturate(1.2); backdrop-filter: blur(4px) saturate(1.2); }
+html.glass .scrim { background: color-mix(in srgb, var(--md-scrim) 34%, transparent); }
 html.glass.lite .scrim { backdrop-filter: none; -webkit-backdrop-filter: none; background: color-mix(in srgb, var(--md-scrim) 40%, transparent); }
 
 /* Inner surfaces become tinted glass layers (no extra blur needed: they sit on glass). */
@@ -97,8 +98,7 @@ html.glass .btn.tonal, html.glass .icon-btn.tonal {
   background: color-mix(in srgb, var(--md-secondary-container) 70%, transparent);
   box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 rgba(0,0,0,.05);
 }
-html.glass .clock { background: var(--glass-tint); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-rim-2); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-html.glass.lite .clock { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html.glass .clock { background: var(--glass-tint); box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px var(--glass-rim-2); }
 html.glass .clock.active { background: var(--md-primary); box-shadow: inset 0 1px 1px rgba(255,255,255,.5), 0 6px 18px color-mix(in srgb, var(--md-primary) 35%, transparent); }
 html.glass .clock.low { background: var(--md-error-container); }
 html.glass .clock.low.active { background: var(--md-error); }
@@ -125,7 +125,7 @@ html.glass .fab > * { position: relative; z-index: 2; }
 html.glass .board { isolation: isolate; }
 html.glass .board::before {
   content: ''; position: absolute; inset: -9px; border-radius: 28px; z-index: -1; pointer-events: none;
-  background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  background: var(--glass-card);
   box-shadow: inset 0 1px 0 var(--glass-rim), inset 0 -1px 0 var(--glass-rim-2), 0 18px 50px rgba(0,0,0,.16);
   border: 1px solid var(--glass-rim-2);
 }
@@ -159,21 +159,23 @@ html[data-variant="normal"] .only-illegal, html:not([data-variant="normal"]) .on
   background: var(--md-surface);
 }
 html.glass .home { background: transparent; }
-html.at-home #app { opacity: 0; transform: scale(.94); pointer-events: none; }
-#app { transition: opacity 480ms var(--ease), transform 600ms var(--ease-decel); transform-origin: 50% 40%; }
+/* While the home screen is up, the game screen is not just transparent but hidden (not painted at all). */
+html.at-home #app { opacity: 0; transform: scale(.94); pointer-events: none; visibility: hidden; transition: opacity 480ms var(--ease), transform 600ms var(--ease-decel), visibility 0s linear 600ms; }
+#app { transition: opacity 480ms var(--ease), transform 600ms var(--ease-decel), visibility 0s; transform-origin: 50% 40%; }
 html.at-home body { overflow: hidden; }
 .home-inner { width: min(760px, 100%); display: flex; flex-direction: column; align-items: center; gap: 26px; position: relative; z-index: 1; }
 .home-brand { text-align: center; }
-.home-logo { width: 84px; height: 84px; margin: 0 auto 8px; animation: logoBob 5s ease-in-out infinite; filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--md-primary) 40%, transparent)); }
+.home-logo { width: 84px; height: 84px; margin: 0 auto 8px; animation: logoBob 5s ease-in-out infinite; }
 @keyframes logoBob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(-6deg); } }
 .home-brand h1 { margin: 0; font-size: clamp(34px, 7vw, 54px); font-weight: 400; letter-spacing: -1.2px; line-height: 1.05; }
 .home-brand h1 b {
   font-weight: 900;
   background: linear-gradient(100deg, var(--md-primary), var(--md-tertiary), var(--md-primary));
   background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: titleFlow 6s linear infinite;
+  background-position: 0 0;
 }
-@keyframes titleFlow { to { background-position: -200% 0; } }
+.home.enter .home-brand h1 b { animation: titleFlow 1.6s var(--ease) 300ms 1 both; }
+@keyframes titleFlow { from { background-position: 200% 0; } to { background-position: 0 0; } }
 .home-brand p { margin: 8px 0 0; color: var(--md-on-surface-variant); font-size: 16px; }
 
 .home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; width: 100%; perspective: 1000px; }

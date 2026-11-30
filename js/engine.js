@@ -268,31 +268,31 @@
   // ---------------------------------------------------------------------------
   const BOTS = [
     {
-      id: 'chaos', name: 'Chaos Carl', img: 'img/bots/chaos.jpg', accent: '#7b3fc4',
+      id: 'chaos', name: 'Chaos Carl', img: 'img/bots/chaos.svg', accent: '#7b3fc4',
       tagline: 'Pure, beautiful randomness',
       intro: "Rules? Strategy? I don't even know where my pieces are going!",
       win: 'I have no idea what just happened, but I won!', lose: 'Wait, the game is over? Again!',
     },
     {
-      id: 'pawnzilla', name: 'Pawnzilla', img: 'img/bots/pawnzilla.jpg', accent: '#e8761b',
+      id: 'pawnzilla', name: 'Pawnzilla', img: 'img/bots/pawnzilla.svg', accent: '#e8761b',
       tagline: 'Loves pawns. LOVES them.',
       intro: 'RAWR! My pawns stomp straight to your back rank!',
       win: 'RAWR! Pawn power!', lose: 'Pawnzilla sad. Pawnzilla go home.',
     },
     {
-      id: 'fiona', name: 'Friendly Fire Fiona', img: 'img/bots/fiona.jpg', accent: '#c0282d',
+      id: 'fiona', name: 'Friendly Fire Fiona', img: 'img/bots/fiona.svg', accent: '#c0282d',
       tagline: 'Eats her own pieces',
       intro: 'Your pieces look tasty... but honestly, mine look tastier.',
       win: 'Delicious victory. Crunchy.', lose: 'I should have eaten your king instead of my bishop.',
     },
     {
-      id: 'queenbee', name: 'Queen Bee', img: 'img/bots/queenbee.jpg', accent: '#e6ad12',
+      id: 'queenbee', name: 'Queen Bee', img: 'img/bots/queenbee.svg', accent: '#e6ad12',
       tagline: 'The queen does everything',
       intro: 'Bzzz. My queen goes wherever she pleases, darling.',
       win: 'Bow to the queen. Bzzz.', lose: 'Ugh. My crown is ruined.',
     },
     {
-      id: 'assassin', name: 'The Assassin', img: 'img/bots/assassin.jpg', accent: '#283a68',
+      id: 'assassin', name: 'The Assassin', img: 'img/bots/assassin.svg', accent: '#283a68',
       tagline: 'Opens lines. Hunts kings.',
       intro: 'One open line is all I need. Guard your king.',
       win: 'Target eliminated.', lose: 'Impossible... you struck first.',

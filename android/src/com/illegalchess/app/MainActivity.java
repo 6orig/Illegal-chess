@@ -8,6 +8,11 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.Window;
 import android.webkit.ConsoleMessage;
@@ -57,6 +62,7 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setTextZoom(100);
+        if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(true); // smoother first frames + scrolling
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -98,7 +104,22 @@ public class MainActivity extends Activity {
             }
         });
 
-        setContentView(web);
+        // Native splash (logo on the theme colour) until the page has painted its first frame:
+        // the WebView's cold start no longer shows as a blank screen.
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(getResources().getColor(R.color.bg));
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        splash = new FrameLayout(this);
+        splash.setBackgroundColor(getResources().getColor(R.color.bg));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_launcher_foreground);
+        int size = (int) (200 * getResources().getDisplayMetrics().density);
+        splash.addView(logo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+            @Override public void run() { hideSplash(); }
+        }, 6000); // failsafe
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
@@ -107,7 +128,26 @@ public class MainActivity extends Activity {
     }
 
     /** Material You bridge: wallpaper colours, night mode and system bar tinting for the web UI. */
+    private View splash;
+
+    private void hideSplash() {
+        final View v = splash;
+        if (v == null) return;
+        splash = null;
+        v.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(220).withEndAction(new Runnable() {
+            @Override public void run() { ((FrameLayout) v.getParent()).removeView(v); }
+        }).start();
+    }
+
     private class Bridge {
+        /** Called by the page once its first frame (the home screen) has been painted. */
+        @JavascriptInterface
+        public void ready() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { hideSplash(); }
+            });
+        }
+
         @JavascriptInterface
         public String getSeed() {
             if (Build.VERSION.SDK_INT >= 31) {
@@ -117,6 +157,32 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             }
             return "";
+        }
+
+        @JavascriptInterface
+        public void copy(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Illegal Chess", text));
+                    } catch (Exception e) { Log.w("IC", "copy failed", e); }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void share(final String text) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_SEND);
+                        i.setType("text/plain");
+                        i.putExtra(Intent.EXTRA_TEXT, text);
+                        startActivity(Intent.createChooser(i, "Invite a friend"));
+                    } catch (Exception e) { Log.w("IC", "share failed", e); }
+                }
+            });
         }
 
         @JavascriptInterface

@@ -66,6 +66,24 @@ jobs:
 
           Built from \`${GITHUB_REF_NAME}\` @ \`${GITHUB_SHA::7}\`."
 
+  online-check:
+    # Real round-trip (host → join → moves → chat) through the public relay brokers the app uses.
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Online play through public brokers
+        run: |
+          set -o pipefail
+          node .github/scripts/online-check.mjs | tee online.txt
+      - name: Report
+        if: always()
+        run: |
+          [ -f online.txt ] && echo "::notice title=online-check::$(tr '\n' ';' < online.txt)" || true
+
   emulator-test:
     needs: build
     runs-on: ubuntu-latest

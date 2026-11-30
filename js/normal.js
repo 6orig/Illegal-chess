@@ -241,17 +241,17 @@
 
   // --- Bot personalities on top of Stockfish ----------------------------------
   const BOTS = [
-    { id: 'stockfish', name: 'Stockfish 19', tagline: 'The real engine', intro: 'I calculate millions of positions per second. Good luck.', img: 'img/bots/stockfish.jpg', accent: '#1d6f8a',
+    { id: 'stockfish', name: 'Stockfish 19', tagline: 'The real engine', intro: 'I calculate millions of positions per second. Good luck.', img: 'img/bots/stockfish.svg', accent: '#1d6f8a',
       win: 'As calculated.', lose: 'Impossible… recalculating… you actually won.' },
-    { id: 'chaos', name: 'Chaos Carl', tagline: 'Random moves, real engine', intro: 'Stockfish is in my head, but sometimes I just do whatever.', img: 'img/bots/chaos.jpg', accent: '#7b3fa0',
+    { id: 'chaos', name: 'Chaos Carl', tagline: 'Random moves, real engine', intro: 'Stockfish is in my head, but sometimes I just do whatever.', img: 'img/bots/chaos.svg', accent: '#7b3fa0',
       win: 'Chaos wins again!', lose: 'Order… has prevailed. Ugh.' },
-    { id: 'pawnzilla', name: 'Pawnzilla', tagline: 'Pawn storms only', intro: 'Pawns forward. ALL of them.', img: 'img/bots/pawnzilla.jpg', accent: '#4f8a2f',
+    { id: 'pawnzilla', name: 'Pawnzilla', tagline: 'Pawn storms only', intro: 'Pawns forward. ALL of them.', img: 'img/bots/pawnzilla.svg', accent: '#4f8a2f',
       win: 'ROAR! The pawns have spoken.', lose: 'My pawns… they were so brave.' },
-    { id: 'fiona', name: 'Trade-Happy Fiona', tagline: 'Takes everything', intro: 'If it can be captured, I will capture it.', img: 'img/bots/fiona.jpg', accent: '#a03a3a',
+    { id: 'fiona', name: 'Trade-Happy Fiona', tagline: 'Takes everything', intro: 'If it can be captured, I will capture it.', img: 'img/bots/fiona.svg', accent: '#a03a3a',
       win: 'Everything traded, everything won.', lose: 'Okay, maybe not every trade was good.' },
-    { id: 'queenbee', name: 'Queen Bee', tagline: 'The queen does the work', intro: 'Bzz. My queen will handle this.', img: 'img/bots/queenbee.jpg', accent: '#b8860b',
+    { id: 'queenbee', name: 'Queen Bee', tagline: 'The queen does the work', intro: 'Bzz. My queen will handle this.', img: 'img/bots/queenbee.svg', accent: '#b8860b',
       win: 'Long live the queen!', lose: 'The hive will remember this.' },
-    { id: 'assassin', name: 'The Assassin', tagline: 'Checks and attacks', intro: 'I go straight for your king. Every check counts.', img: 'img/bots/assassin.jpg', accent: '#2b2b3a',
+    { id: 'assassin', name: 'The Assassin', tagline: 'Checks and attacks', intro: 'I go straight for your king. Every check counts.', img: 'img/bots/assassin.svg', accent: '#2b2b3a',
       win: 'Target eliminated.', lose: 'You saw me coming. Impressive.' },
   ];
 

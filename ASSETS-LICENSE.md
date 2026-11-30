@@ -37,5 +37,15 @@ usual way).
 
 ## Bot portraits, coach and app icon
 
-`img/bots/*.jpg` (including the Stockfish robot fish) were generated with AI for this project. They are not the official Stockfish logo. The logo and app icon (`img/logo.svg`,
+`img/bots/*.svg` are original flat vector illustrations drawn for this project (hand-written SVG shapes, no AI imagery, no third-party art). The Stockfish fish is a cartoon fish, not the official Stockfish logo. The logo and app icon (`img/logo.svg`,
 `android/res/`) combine an M3 "cookie" shape with the Fresca knight (above) and a "!?" badge.
+
+## Online play
+
+Online games have no server of their own. Moves are relayed through free public MQTT brokers over secure
+WebSockets: [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) (`broker.emqx.io`),
+[HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/) (`broker.hivemq.com`) and
+[Eclipse Mosquitto](https://test.mosquitto.org/) (`test.mosquitto.org`). They are used at the same time,
+so the game keeps working if one of them is down. These are public test services, so anyone who knows a
+room code could read that room's moves. Nothing personal is sent except the name you type.
+`js/mqtt-lite.js` is a small MQTT client written for this project.

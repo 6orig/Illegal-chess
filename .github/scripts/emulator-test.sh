@@ -135,6 +135,37 @@ sleep 2
 adb shell input tap $(sq 6 1); sleep 0.6; adb shell input tap $(sq 5 3)
 sleep 9
 cap 8-normal-move2
+clear_anr
+
+# --- New modes: Streak, then Online (create a room through the public brokers) ---
+step "6. Streak + Online"
+MODES_RE='"modes":\{"streak":\['
+B=$(nlay "$MODES_RE")
+if read -r TX TY _ < <(coords newtab); then adb shell input tap $TX $TY; fi
+wait_layout "$MODES_RE" $B; sleep 1
+if read -r SX SY _ < <(coords modes.streak); then
+  B=$(nlay '"modes"'); adb shell input tap $SX $SY; wait_layout '"modes"' $B; sleep 1.2
+fi
+cap 9-streak
+HOST_RE='"host":\['
+if read -r OX OY _ < <(coords modes.online); then
+  B=$(nlay "$HOST_RE"); adb shell input tap $OX $OY; wait_layout "$HOST_RE" $B; sleep 1
+fi
+read -r HX HY VH _ < <(coords host) || true
+if [ -n "${HY:-}" ] && [ "$HY" -gt $((VH - 120)) ]; then
+  # Create-room button is below the fold: scroll the page up and re-read its position.
+  B=$(nlay "$HOST_RE"); adb shell input swipe 700 1900 700 1000 400; wait_layout "$HOST_RE" $B; sleep 0.5
+  read -r HX HY VH _ < <(coords host) || true
+fi
+step "host button at ${HX:-?},${HY:-?} (viewport $VH)"
+cap 10-online
+if [ -n "${HX:-}" ]; then
+  adb shell input tap $HX $HY
+  for _ in $(seq 1 20); do logs | grep -q "IC-NET links [1-9]" && break; sleep 1; done
+  sleep 1.5
+  step "online: $(logs | grep 'IC-NET links' | tail -1)"
+  cap 11-online-room
+fi
 timeout 30 adb logcat -d -s IllegalChess:I AndroidRuntime:E ActivityManager:E > test-out/logcat.txt
 grep -c "IC-SF bestmove" test-out/logcat.txt && step "stockfish replied" || step "NO stockfish reply"
 step "done"
