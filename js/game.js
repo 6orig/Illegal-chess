@@ -2504,7 +2504,18 @@
   requestAnimationFrame(moveIndicator);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveIndicator);
   setTimeout(logLayout, 800);
-  console.log('IllegalChess ready ' + window.innerWidth + 'x' + window.innerHeight);
+  console.log('IllegalChess ready ' + window.innerWidth + 'x' + window.innerHeight + ' lite=' + LITE + ' cores=' + navigator.hardwareConcurrency + ' mem=' + navigator.deviceMemory + ' t=' + Math.round(performance.now()));
+  // Startup diagnostics for the Android UI test: report long main-thread tasks during the first 30 s.
+  if (window.AndroidBridge) {
+    try {
+      const po = new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (e.duration > 200) console.log('IC-LONGTASK ' + Math.round(e.startTime) + ' ' + Math.round(e.duration) + 'ms'); }));
+      po.observe({ entryTypes: ['longtask'] });
+      setTimeout(() => po.disconnect(), 30000);
+    } catch (_) { /* unsupported */ }
+    let f = 0; const t0 = performance.now();
+    const tick = () => { f++; if (performance.now() - t0 < 12000) requestAnimationFrame(tick); else console.log('IC-FRAMES ' + f + ' in 12s'); };
+    requestAnimationFrame(tick);
+  }
   // Tell the Android wrapper to drop its native splash once the first frame is on screen.
   requestAnimationFrame(() => requestAnimationFrame(() => { try { window.AndroidBridge && AndroidBridge.ready && AndroidBridge.ready(); } catch (e) {} }));
 
