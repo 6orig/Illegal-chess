@@ -48,7 +48,7 @@
   const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
   const EASE_DECEL = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
   const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
-  const sqName = (sq) => FILES[sq % 8] + (Math.floor(sq / 8) + 1);
+  const sqName = (sq) => (sq >= 64 ? 'spawn' : FILES[sq % 8] + (Math.floor(sq / 8) + 1));
   const other = (c) => (c === 'w' ? 'b' : 'w');
   const pc = (c, t, cls = '') => `<i class="pc pc-${c}${t}${cls ? ' ' + cls : ''}"></i>`;
   const icon = (id) => `<svg class="ic"><use href="#i-${id}"/></svg>`;
@@ -68,7 +68,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
+    variant: 'illegal', spawn: true, b3d: false, nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -91,7 +91,8 @@
   let PZ = null; // active puzzle / lesson (see the Puzzles & Learn section)
   const saveSettings = () => { try { localStorage.setItem('illegalchess-settings', JSON.stringify(settings)); } catch (_) { /* ignore */ } };
   // Online games use the host's house rules on both devices.
-  const rules = () => (G && G.rulesO ? G.rulesO : { friendly: !!settings.friendly, knightJump: !!settings.knights });
+  const rules = () => (G && G.rulesO ? G.rulesO : { friendly: !!settings.friendly, knightJump: !!settings.knights, spawn: settings.spawn !== false && (!G || (G.mode !== 'online' && G.mode !== 'puzzle')) });
+  const SPAWN_TYPES = ['p', 'n', 'b', 'r', 'q']; // move.from = 64 + index means "spawned"
 
   // --- Win streaks (per variant) ---
   const STREAK_KEY = 'illegalchess-streak';
@@ -264,6 +265,7 @@
   function rev(i) {
     const m = G.moves[i];
     if (G.variant === 'normal') return m.review; // filled in asynchronously by Stockfish
+    if (!m.review && m.drop) m.review = spawnReview(i);
     if (!m.review) m.review = E.classify(G.positions[i], { from: m.from, to: m.to, promo: m.promo }, m.rules);
     return m.review;
   }
@@ -332,6 +334,7 @@
   }
 
   function buildSan(m) {
+    if (m.drop) return { fig: m.drop === 'p' ? null : m.drop, text: (m.drop === 'p' ? 'P' : '') + '@' + sqName(m.to) + (m.check ? '+' : '') };
     if (m.castle) return { fig: null, text: m.castle.kingSide ? 'O-O' : 'O-O-O' };
     let text = '';
     if (m.type === 'p') text = (m.captured ? FILES[m.from % 8] + 'x' : '') + sqName(m.to);
@@ -484,6 +487,7 @@
   function makeMove(from, to, promo) {
     if (G.mode === 'puzzle' && PZ && !PZ.auto && !pzAccept(from, to, promo)) return;
     if (G.variant === 'normal') return makeMoveNormal(from, to, promo);
+    if (from >= 64) return makeSpawn(SPAWN_TYPES[from - 64], to);
     const prev = G.board;
     const board = prev.slice();
     const p = board[from];
@@ -533,6 +537,129 @@
     }
     maybeBotMove();
   }
+
+  // ---------------------------------------------------------------------------
+  // Spawning (Illegal Chess): instead of moving, drop a new piece on any empty square.
+  // ---------------------------------------------------------------------------
+  let spawnPick = null; // selected piece type in the palette
+  let spawnId = 1000;
+  const attacked = (board, sq, by, r) => { for (let f = 0; f < 64; f++) { const q = board[f]; if (q && q.color === by && f !== sq && E.canReach(board, f, sq, r)) return true; } return false; };
+  function canSpawn(type, to, color, board) {
+    board = board || G.board;
+    if (G.variant === 'normal' || !rules().spawn || to < 0 || to > 63 || board[to]) return false;
+    if (SPAWN_TYPES.indexOf(type) < 0) return false;
+    if (type === 'p' && ((to >> 3) === 0 || (to >> 3) === 7)) return false;
+    return color === G.turn;
+  }
+  function makeSpawn(type, to) {
+    const color = G.turn;
+    if (!canSpawn(type, to, color)) return;
+    const board = G.board.slice();
+    const maxId = board.reduce((a, q) => (q && q.id > a ? q.id : a), 0);
+    spawnId = Math.max(spawnId + 1, maxId + 1);
+    board[to] = { id: spawnId, color, type };
+    const k = E.findKing(board, other(color));
+    const m = {
+      from: 64 + SPAWN_TYPES.indexOf(type), to, drop: type, color, type, captured: null, promo: null, illegal: true, kingCapture: false, review: null, rules: rules(),
+      friendly: false, castle: null, check: k >= 0 && E.canReach(board, to, k, rules()),
+    };
+    m.san = buildSan(m);
+    G.board = board;
+    G.moves.push(m);
+    G.positions.push(board);
+    G.view = G.positions.length - 1;
+    G.turn = other(color);
+    afterPush(m);
+    if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
+    selected = null; spawnPick = null; marks.clear(); arrows = [];
+    newMoveIdx = G.moves.length - 1;
+    sound('move'); haptic('confirm');
+    coachTyping(true);
+    renderAll(true);
+    renderSpawn();
+    if (motionOn()) { const c = getComputedStyle(document.documentElement).getPropertyValue('--md-primary').trim(); burst(to, c, 18, 1.1); shock(to, c); }
+    maybeBotMove();
+  }
+  function spawnReview(i) {
+    const m = G.moves[i], after = G.positions[i + 1];
+    const O = other(m.color), r = m.rules || rules();
+    const hangs = E.canTakeKing(after, O, r);
+    if (hangs) return { cls: 'blunder', text: 'You spawned a piece but left your king hanging!', best: null };
+    if (m.check) return { cls: attacked(after, m.to, O, r) ? 'good' : 'great', text: 'Spawned straight into an attack on the king.', best: null };
+    const v = (E.VALUE && E.VALUE[m.drop]) || 1;
+    return { cls: attacked(after, m.to, O, r) && v >= 3 ? 'miss' : 'ok', text: attacked(after, m.to, O, r) ? 'Spawned where it can be taken.' : 'A fresh piece joins the fight.', best: null };
+  }
+  /** Bot spawning: drop a piece that hits the enemy king safely, or plug a hole, when it beats moving. */
+  function botSpawnPlan(color) {
+    if (!rules().spawn) return null;
+    const r = rules(), board = G.board, O = other(color);
+    const myK = E.findKing(board, color), opK = E.findKing(board, O);
+    if (myK < 0 || opK < 0) return null;
+    const aggro = { chaos: 0.45, pawnzilla: 0.25, fiona: 0.3, queenbee: 0.5, assassin: 0.65 }[G.bot && G.bot.id] || 0.4;
+    if (Math.random() > aggro + G.level * 0.04) return null;
+    // If the enemy already threatens our king, a block might save us.
+    const threat = E.canTakeKing(board, O, r);
+    let best = null, bestS = 0;
+    for (let to = 0; to < 64; to++) {
+      if (board[to]) continue;
+      for (const t of ['q', 'r', 'b', 'n']) {
+        if (!canSpawn(t, to, color, board)) continue;
+        const b2 = board.slice(); b2[to] = { id: -1, color, type: t };
+        if (E.canTakeKing(b2, O, r)) continue; // still hanging
+        let sc = threat ? 50 : 0;
+        const hitsKing = E.canReach(b2, to, opK, r);
+        const safe = !attacked(b2, to, O, r);
+        if (hitsKing && safe) sc += 100 + (t === 'q' ? 8 : t === 'r' ? 6 : 4);
+        else if (hitsKing) sc += 12;
+        else if (safe) {
+          // Fork-hunting: a safe new piece that attacks valuable enemy pieces.
+          let hit = 0;
+          for (let x = 0; x < 64; x++) { const q = b2[x]; if (q && q.color === O && q.type !== 'k' && q.type !== 'p' && E.canReach(b2, to, x, r)) hit += ({ q: 9, r: 5, b: 3, n: 3 })[q.type] || 0; }
+          if (hit >= 5) sc += 30 + hit * 2 - ({ q: 9, r: 5, b: 3, n: 3 })[t];
+        }
+        if (!safe) sc -= 20;
+        sc += Math.random() * 3;
+        if (sc > bestS) { bestS = sc; best = { type: t, to }; }
+      }
+    }
+    if (bestS >= 40) return best;
+    // Personality spawns: Queen Bee breeds queens, Pawnzilla pawns, Chaos Carl anything, wherever it is safe.
+    const fav = { queenbee: ['q', 0.3], pawnzilla: ['p', 0.35], chaos: [null, 0.25] }[G.bot && G.bot.id];
+    if (fav && Math.random() < fav[1] && !threat) {
+      const opts = [];
+      for (let to = 0; to < 64; to++) {
+        const t = fav[0] || ['n', 'b', 'r', 'q', 'p'][Math.floor(Math.random() * 5)];
+        if (!canSpawn(t, to, color, board)) continue;
+        const b2 = board.slice(); b2[to] = { id: -1, color, type: t };
+        if (E.canTakeKing(b2, O, r) || attacked(b2, to, O, r)) continue;
+        opts.push({ type: t, to });
+      }
+      if (opts.length) return opts[Math.floor(Math.random() * opts.length)];
+    }
+    return null;
+  }
+  function renderSpawn() {
+    const bar = $('#spawnBar');
+    if (!bar) return;
+    const show = !!G && G.variant !== 'normal' && rules().spawn && G.status === 'playing' && G.mode !== 'puzzle';
+    bar.hidden = !show;
+    if (!show) { spawnPick = null; return; }
+    const col = (G.mode === 'bot') ? G.human : G.turn;
+    const mine = G.mode !== 'bot' || G.turn === G.human;
+    $('#spawnBtn').setAttribute('aria-pressed', String(!!spawnPick));
+    bar.classList.toggle('open', !!spawnPick || bar.classList.contains('keep'));
+    bar.classList.toggle('wait', !mine);
+    $('#spawnPal').innerHTML = SPAWN_TYPES.map((t) => `<button class="sp-pc${spawnPick === t ? ' on' : ''}" data-t="${t}" aria-label="Spawn ${NAMES[t]}">${pc(col, t)}</button>`).join('');
+    boardEl.classList.toggle('spawning', !!spawnPick);
+  }
+  $('#spawnBtn').addEventListener('click', () => { const bar = $('#spawnBar'); bar.classList.toggle('keep'); if (!bar.classList.contains('keep')) spawnPick = null; renderSpawn(); });
+  $('#spawnPal').addEventListener('click', (e) => {
+    const b = e.target.closest('.sp-pc'); if (!b) return;
+    if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn to spawn.'); return; }
+    spawnPick = spawnPick === b.dataset.t ? null : b.dataset.t;
+    selected = null; haptic('tick'); renderSpawn(); updateSquares();
+    if (spawnPick) snackbar(`Tap an empty square to spawn a ${NAMES[spawnPick].toLowerCase()}. It uses your turn.`);
+  });
 
   function endGame(winner, reason) {
     if (G.mode === 'puzzle') { renderAll(true); return; } // puzzles and lessons finish on their own
@@ -620,6 +747,10 @@
       if (!isLive()) G.view = G.positions.length - 1;
       const m = E.chooseMove(G.board, G.botColor, { bot: G.bot.id, level: G.level, friendly: settings.friendly, knightJump: settings.knights });
       G.botThinking = false;
+      // Taking the king always wins; otherwise the bot may prefer to spawn a piece.
+      const takesKing = m && G.board[m.to] && G.board[m.to].type === 'k' && G.board[m.to].color !== G.botColor;
+      const sp = !takesKing ? botSpawnPlan(G.botColor) : null;
+      if (sp) { makeSpawn(sp.type, sp.to); return; }
       if (m) makeMove(m.from, m.to, m.promo);
       else renderBars();
     }, (heavy ? 350 : 600) + Math.random() * 600);
@@ -692,6 +823,7 @@
     if (typeof resize === 'function' && boardEl) resize();
     renderPieces(anim);
     updateSquares();
+    try { renderSpawn(); } catch (_) { /* not ready yet */ }
     renderArrows();
     renderBars();
     renderClocks();
@@ -1458,6 +1590,11 @@
     if (G.status === 'idle') { flashStartHint(); return; }
     if (!isLive()) { setView(G.positions.length - 1); return; }
     if (G.status !== 'playing') { updateSquares(); return; }
+    if (spawnPick) {
+      if (canSpawn(spawnPick, sq, G.turn) && (G.mode !== 'bot' || G.turn === G.human)) { makeSpawn(spawnPick, sq); return; }
+      if (G.board[sq]) { refuse(sq, sq, pieceEls.get(G.board[sq].id)); snackbar('Spawn on an empty square.'); } else if (spawnPick === 'p') snackbar('Pawns cannot spawn on the first or last rank.');
+      return;
+    }
 
     // A piece is selected: tapping a reachable square moves there
     // (including your own pieces when friendly fire is on).
@@ -2053,6 +2190,7 @@
   function askSync() { if (Date.now() - lastSyncAsk > 4000 && ON) { lastSyncAsk = Date.now(); ON.room.send('sync?', {}); } }
 
   function applyRemote(from, to, promo) {
+    if (from >= 64) { if (!canSpawn(SPAWN_TYPES[from - 64], to, other(G.human))) return false; const n0 = G.moves.length; applyingRemote = true; try { makeSpawn(SPAWN_TYPES[from - 64], to); } finally { applyingRemote = false; } return G.moves.length === n0 + 1; }
     const pc0 = G.board[from];
     if (!pc0 || pc0.color !== other(G.human) || G.turn !== pc0.color) return false;
     if (G.variant !== 'normal' && !E.canReach(G.board, from, to, G.rulesO || rules())) return false;
@@ -2404,6 +2542,8 @@
     $('#optFriendly').closest('.list-item').hidden = normal;
     $('#optKnights').checked = settings.knights;
     $('#optKnights').closest('.list-item').hidden = normal;
+    $('#optSpawn').checked = settings.spawn !== false;
+    $('#optSpawn').closest('.list-item').hidden = normal;
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
     $('#optSound').checked = settings.sound;
@@ -2452,7 +2592,7 @@
   window.addEventListener('pointerup', () => slider.classList.remove('dragging'));
   window.addEventListener('pointercancel', () => slider.classList.remove('dragging'));
 
-  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
+  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optSpawn', 'spawn'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
     $(`#${id}`).addEventListener('change', (e) => {
       settings[key] = e.target.checked;
       saveSettings();
@@ -3535,6 +3675,8 @@
     puzzle: (i) => startPuzzle(i),
     lesson: (i) => startLesson(i),
     get pz() { return PZ; },
+    spawn: (type, to) => makeSpawn(type, to),
+    spawnPlan: (c) => botSpawnPlan(c || G.turn),
     back() {
       if (promoPending) { cancelPromo(); return true; }
       for (const id of ['#themeDlg', '#creditsDlg', '#puzzlesDlg', '#learnDlg', '#historyDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }

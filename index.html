@@ -76,6 +76,10 @@
           </div>
         </div>
 
+        <div class="spawn-bar" id="spawnBar" hidden>
+          <button class="spawn-toggle rip" id="spawnBtn" aria-pressed="false" title="Spawn a piece (costs your turn)"><svg class="ic"><use href="#i-sparkle"/></svg><span>Spawn</span></button>
+          <div class="spawn-pal" id="spawnPal"></div>
+        </div>
         <div class="player-bar" id="barBottom">
           <div class="talk" data-talk hidden></div>
           <div class="avatar" data-avatar></div>
@@ -210,6 +214,7 @@
           <div class="list">
             <label class="list-item"><svg class="ic lead"><use href="#i-swords"/></svg><span class="li-text"><b>Kill your own pieces</b><small>Friendly fire. Capture your own team to open lines.</small></span><input type="checkbox" class="switch" id="optFriendly" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-knight"/></svg><span class="li-text"><b>Knights can jump</b><small>Off: knights are blocked like every other piece.</small></span><input type="checkbox" class="switch" id="optKnights" /></label>
+            <label class="list-item"><svg class="ic lead"><use href="#i-sparkle"/></svg><span class="li-text"><b>Spawn pieces</b><small>Instead of moving, drop any piece on any empty square. Bots do it too.</small></span><input type="checkbox" class="switch" id="optSpawn" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-coach"/></svg><span class="li-text"><b>AI coach</b><small>Live review: Brilliant, Great, Good, OK, Miss, Blunder.</small></span><input type="checkbox" class="switch" id="optCoach" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-group"/></svg><span class="li-text"><b>Take turns</b><small>Off = total anarchy in Pass &amp; Play.</small></span><input type="checkbox" class="switch" id="optTurns" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-hint"/></svg><span class="li-text"><b>Move hints</b><small>Show every square the piece can reach.</small></span><input type="checkbox" class="switch" id="optHints" /></label>
