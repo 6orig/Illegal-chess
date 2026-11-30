@@ -62,7 +62,6 @@ public class MainActivity extends Activity {
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setTextZoom(100);
-        if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(true); // smoother first frames + scrolling
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -135,7 +134,7 @@ public class MainActivity extends Activity {
         final View v = splash;
         if (v == null) return;
         splash = null;
-        v.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(220).withEndAction(new Runnable() {
+        v.animate().alpha(0f).setDuration(150).withEndAction(new Runnable() {
             @Override public void run() { ((FrameLayout) v.getParent()).removeView(v); }
         }).start();
     }
