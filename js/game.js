@@ -2145,7 +2145,8 @@
       $('#roomLabel').textContent = 'Quick match';
       $('#roomCode').innerHTML = '<span class="qm-radar"><i></i><i></i><i></i></span>';
       $('#roomActions').hidden = true;
-      $('#roomStatusText').textContent = QM.links ? 'Searching for a player' : 'Connecting to game servers';
+      if (QM.links) netSince = 0; else if (!netSince) netSince = Date.now();
+    $('#roomStatusText').textContent = QM.links ? 'Searching for a player' : netSince && Date.now() - netSince > 12000 ? 'Still connecting. Try switching Wi-Fi / mobile data' : 'Connecting to game servers';
       $('#roomStatus').classList.remove('live');
       $('#roomLinks').innerHTML = `${icon('tower')}<span>${QM.links ? 'Online · ' + (settings.variant === 'normal' ? 'Normal chess' : 'Illegal chess') + ' pool' : 'Connecting…'}</span>`;
       $('#roomLinks').classList.toggle('bad', !QM.links);
@@ -2166,7 +2167,9 @@
     else text = ON.status === 'found' ? 'Room found. Joining' : 'Looking for the room';
     $('#roomStatusText').textContent = text;
     $('#roomStatus').classList.toggle('live', !!inGame);
-    $('#roomLinks').innerHTML = `${icon('tower')}<span>${links ? `Connected to ${links} of ${total} relay servers` : 'Connecting…'}</span>`;
+    if (links) netSince = 0; else if (!netSince) netSince = Date.now();
+    const slow = !links && netSince && Date.now() - netSince > 12000;
+    $('#roomLinks').innerHTML = `${icon('tower')}<span>${links ? `Connected to ${links} of ${total} relay servers` : slow ? `Can't reach any relay yet. Check that ${navigator.onLine === false ? 'you are online' : 'your network allows secure connections'}, or switch between Wi-Fi and mobile data. Still trying…` : 'Connecting…'}</span>`;
     $('#roomLinks').classList.toggle('bad', !links);
     $('#leaveLabel').textContent = inGame ? 'Leave game' : 'Cancel';
   }
@@ -2746,6 +2749,8 @@
     }
     updateNav();
   }
+  let netSince = 0; // when we started waiting for a relay connection
+  setInterval(() => { if ((ON || QM) && !document.hidden) { try { renderNet(); } catch (_) { /* ignore */ } } }, 3000);
   function goOnline() {
     if (homeOpen()) chooseVariant(settings.variant);
     if (G.status === 'playing' && G.mode !== 'online') { showTab('moves'); snackbar('Finish or resign this game first, then go online.'); return; }
