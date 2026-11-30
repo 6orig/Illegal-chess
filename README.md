@@ -16,7 +16,7 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 - **3D board:** tap the cube button (or press D) to tilt the board into real perspective, with standing, shaded pieces and a thick board edge.
 - **Circular reveal:** every tap on the floating bar grows a circle out of your finger until it fills the screen and shows the section you picked.
 - **Every design owns the whole look.** Apple, One UI and Fluent use their own system accent colours instead of Material's tonal palette. Material-only details (ripples, tonal swatches, cookie shapes) only appear with Material You. On Apple, cards, tiles, buttons and controls are all refracting liquid glass, with a reflection that moves as you scroll or tilt the phone.
-- **Online fixes:** two extra relays on the standard HTTPS port (443), so mobile networks and Wi-Fi that block unusual ports can still connect. Blocked connections now time out and retry after 9 seconds instead of hanging.
+- **Online fixes:** a new relay (shiftr.io) on the standard HTTPS port 443, so mobile networks and Wi-Fi that block unusual ports can still connect. Blocked connections now time out and retry after 9 seconds instead of hanging.
 - **Fixes:** the floating-bar circle is clamped inside the bar, and pieces no longer get stuck or vanish after a two-finger touch.
 
 ## ✨ New in 2.2

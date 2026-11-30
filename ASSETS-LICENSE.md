@@ -64,9 +64,8 @@ usual way).
 Online games have no server of their own. Moves are relayed through free public MQTT brokers over secure
 WebSockets: [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) (`broker.emqx.io`),
 [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/) (`broker.hivemq.com`) and
-[Eclipse Mosquitto](https://test.mosquitto.org/) (`test.mosquitto.org`), plus two relays on the standard
-HTTPS port 443: [Eclipse IoT](https://mqtt.eclipseprojects.io/) (`mqtt.eclipseprojects.io`) and
-[shiftr.io](https://www.shiftr.io/try) (`public.cloud.shiftr.io`). They are used at the same time,
+[Eclipse Mosquitto](https://test.mosquitto.org/) (`test.mosquitto.org`), plus a relay on the standard
+HTTPS port 443: [shiftr.io](https://www.shiftr.io/try) (`public.cloud.shiftr.io`). They are used at the same time,
 so the game keeps working if one of them is down. These are public test services, so anyone who knows a
 room code could read that room's moves. Nothing personal is sent except the name you type.
 `js/mqtt-lite.js` is a small MQTT client written for this project.
