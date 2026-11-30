@@ -647,6 +647,16 @@
   const sqTransform = (sq) => { const { col, row } = displayPos(sq); return tfAt(col, row); };
 
   function squareFromPoint(x, y) {
+    if (document.documentElement.classList.contains('b3d')) {
+      // 3D board: let the browser do the projection maths (hit-testing respects 3D transforms).
+      const hits = document.elementsFromPoint ? document.elementsFromPoint(x, y) : [];
+      for (const h of hits) {
+        const pe = h.closest && h.closest('.piece');
+        if (pe && !pe._dying && pe._sq != null && !pe.classList.contains('dragging') && pe.parentNode === piecesEl) return pe._sq;
+        if (h.parentNode === squaresEl) { const i = squareEls.indexOf(h); if (i >= 0) return i; }
+      }
+      return -1;
+    }
     const r = boardEl.getBoundingClientRect();
     const col = Math.floor(((x - r.left) / r.width) * 8);
     const row = Math.floor(((y - r.top) / r.height) * 8);
@@ -1404,6 +1414,13 @@
   }
 
   function positionDrag(e) {
+    if (document.documentElement.classList.contains('b3d')) {
+      // In 3D the dragged piece hops from square to square under your finger, lifted up.
+      const sq = squareFromPoint(e.clientX, e.clientY);
+      const t = sqTransform(sq >= 0 ? sq : drag.from);
+      drag.el.style.transform = t + ' translateZ(18px)';
+      return;
+    }
     const r = boardEl.getBoundingClientRect();
     const s = r.width / 8;
     drag.el.style.transform = `translate(${e.clientX - r.left - s / 2}px, ${e.clientY - r.top - s / 2}px)`;
@@ -2455,6 +2472,19 @@
 
   $('#undoBtn').addEventListener('click', undo);
   $('#flipBtn').addEventListener('click', flip);
+  // 3D mode: tilts the board into real perspective with standing, shaded pieces.
+  function set3d(on, quiet) {
+    const root = document.documentElement;
+    settings.b3d = !!on;
+    root.classList.toggle('b3d', !!on);
+    $('#b3dBtn').setAttribute('aria-pressed', String(!!on));
+    $('#b3dBtn').classList.toggle('on', !!on);
+    if (!quiet) { saveSettings(); haptic('confirm'); snackbar(on ? '3D board on. Tap the cube again for 2D.' : '3D board off.'); }
+    if (motionOn() && !quiet) { boardEl.classList.remove('b3d-swing'); void boardEl.offsetWidth; boardEl.classList.add('b3d-swing'); setTimeout(() => boardEl.classList.remove('b3d-swing'), 900); }
+  }
+  $('#b3dBtn').addEventListener('click', () => set3d(!settings.b3d));
+  set3d(!!settings.b3d, true);
+  window.addEventListener('keydown', (e) => { if ((e.key === 'd' || e.key === 'D') && !/INPUT|TEXTAREA/.test(document.activeElement && document.activeElement.tagName)) set3d(!settings.b3d); });
   $('#firstBtn').addEventListener('click', () => setView(0));
   $('#prevBtn').addEventListener('click', () => setView(G.view - 1));
   $('#nextBtn').addEventListener('click', () => setView(G.view + 1));
