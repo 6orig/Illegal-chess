@@ -53,7 +53,7 @@ coords() { logs | python3 .github/scripts/ui-coords.py "$1"; }
 nlay() { logs | grep 'IC-LAYOUT' | grep -cE "$1"; }
 wait_layout() {
   local before=$2
-  for _ in $(seq 1 30); do
+  for _ in $(seq 1 "${3:-30}"); do
     [ "$(nlay "$1")" -gt "$before" ] && return 0
     sleep 1
   done
@@ -81,7 +81,9 @@ echo "play button at $PX,$PY"
 cap 1-illegal-setup
 clear_anr
 B=$(nlay "$GAME_RE"); adb shell input tap $PX $PY
-wait_layout "$GAME_RE" $B; sleep 1.5
+# The software-rendered emulator can drop a tap while the page is still busy: tap again if needed.
+wait_layout "$GAME_RE" $B 12 || { step "retry play tap"; adb shell input tap $PX $PY; wait_layout "$GAME_RE" $B; }
+sleep 1.5
 board
 step "1. Friendly fire"
 # Friendly fire: knight b1 eats its own pawn on b2 (tap, tap) -> Blunder
@@ -141,8 +143,11 @@ clear_anr
 step "6. Streak + Online"
 MODES_RE='"modes":\{"streak":\['
 B=$(nlay "$MODES_RE")
-if read -r TX TY _ < <(coords newtab); then adb shell input tap $TX $TY; fi
-wait_layout "$MODES_RE" $B; sleep 1
+if read -r TX TY _ < <(coords newtab); then
+  adb shell input tap $TX $TY
+  wait_layout "$MODES_RE" $B 12 || { step "retry tab tap"; adb shell input tap $TX $TY; wait_layout "$MODES_RE" $B; }
+fi
+sleep 1
 if read -r SX SY _ < <(coords modes.streak); then
   B=$(nlay '"modes"'); adb shell input tap $SX $SY; wait_layout '"modes"' $B; sleep 1.2
 fi

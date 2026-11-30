@@ -160,3 +160,15 @@ html.glass.lite .talk { background: var(--md-inverse-surface); }
 /* Lite devices / reduced motion: no looping animations. */
 html.lite .sk-flame .ic, html.lite .sk-ladder i.next, html.lite .room-status .dots i, html.lite .modal-streak.win .ic,
 html.reduce-motion .sk-flame .ic, html.reduce-motion .sk-ladder i.next, html.reduce-motion .room-status .dots i, html.reduce-motion .modal-streak.win .ic, html.reduce-motion .ol-ico .ic { animation: none; }
+
+/* Phones: one compact row of four modes so the floating Play button never covers them. */
+@media (max-width: 899px) {
+  #tab-new { padding-top: 8px; }
+  .mode-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .mode-btn { grid-template-columns: 1fr; grid-template-rows: auto auto; justify-items: center; text-align: center; row-gap: 1px; padding: 4px 2px 5px; min-height: 0; border-radius: 14px; }
+  .mode-btn .ic { grid-row: auto; width: 24px; height: 24px; padding: 3px; border-radius: 8px; }
+  .mode-btn b { font-size: 12px; line-height: 14px; white-space: nowrap; }
+  .mode-btn small { display: none; }
+  .mode-btn.on { border-radius: 16px; }
+  .mode-btn.on .ic { transform: none; }
+}
