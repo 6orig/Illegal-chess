@@ -746,7 +746,10 @@
         el._key = key;
         if (promoted) { el.classList.remove('promoted'); void el.offsetWidth; el.classList.add('promoted'); }
       }
-      if (el.classList.contains('dragging')) { el._sq = sq; return; }
+      if (el.classList.contains('dragging')) {
+        if (drag && drag.el === el) { el._sq = sq; return; }
+        el.classList.remove('dragging'); el._tf = null; // stale drag: snap it back onto its square
+      }
       const tf = sqTransform(sq);
       const pos = displayPos(sq);
       if (motion && !fresh && el._tf && el._tf !== tf && el._pos) {
@@ -766,6 +769,8 @@
       else if (motion && !stepBack) fadeOut(el);
       else el.remove();
     }
+    clearTimeout(healT);
+    healT = setTimeout(healPieces, 1600);
     // Review badge for the move being shown
     const r0 = m && settings.coach && !G.coachTyping ? rev(G.view - 1) : null;
     if (r0) {
@@ -784,11 +789,30 @@
     }
   }
 
+  /** Safety net: make sure every piece on the board is attached, visible and on its square. */
+  let healT = 0;
+  function healPieces() {
+    if (!G || drag || promoPending) return;
+    const board = viewBoard();
+    board.forEach((p, sq) => {
+      if (!p) return;
+      const el = pieceEls.get(p.id);
+      if (!el) { renderPieces(false); return; }
+      if (!el.isConnected) piecesEl.appendChild(el);
+      if (el._dying) { el._dying = false; el.classList.remove('dying'); }
+      el.getAnimations().forEach((a) => { if (a.playState === 'finished' && a !== el._topple) a.cancel(); });
+      if (getComputedStyle(el).opacity === '0' && !el._topple) el.style.opacity = '';
+      const tf = sqTransform(sq);
+      if (el.style.transform !== tf && !el.getAnimations().some((a) => a.playState === 'running')) { el.style.transform = tf; el._tf = tf; el._pos = displayPos(sq); el._sq = sq; }
+    });
+  }
+
   function fadeOut(el) {
     el._dying = true;
     el.classList.add('dying');
     const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: 'linear', fill: 'forwards' });
     a.onfinish = () => el.remove();
+    setTimeout(() => { if (el._dying) el.remove(); }, 1200);
   }
 
   function squareCenter(sq) {
@@ -1405,6 +1429,9 @@
     if (e.button === 2) { rightStart = sq; return; }
     if (e.button !== 0) return;
     e.preventDefault();
+    // A second finger while a piece is being dragged: finish the first drag cleanly instead of
+    // leaving that piece stuck mid-air (this was the "pieces disappear" bug).
+    if (drag) { if (e.isPrimary === false) return; endDrag(null, true); }
 
     const hadAnnotations = marks.size || arrows.length;
     marks.clear();
@@ -1536,7 +1563,7 @@
   }
   function closeDialog(el, instant) {
     if (!el || el.hidden) return;
-    if (instant || !motionOn()) { el.hidden = true; el.classList.remove('closing'); return; }
+    if (instant || revealing || !motionOn()) { el.hidden = true; el.classList.remove('closing'); return; }
     el.classList.add('closing');
     clearTimeout(el._closeT);
     el._closeT = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, 210);
@@ -2485,7 +2512,50 @@
     endGame(null, 'by agreement');
   });
 
-  $$('[data-nav]').forEach((n) => n.addEventListener('click', () => go(n.dataset.nav)));
+  $$('[data-nav]').forEach((n) => n.addEventListener('click', (e) => {
+    const r = n.getBoundingClientRect();
+    const x = e && e.clientX ? e.clientX : r.left + r.width / 2, y = e && e.clientY ? e.clientY : r.top + r.height / 2;
+    if (n.closest('#navbar')) reveal(n.dataset.nav, x, y); else go(n.dataset.nav);
+  }));
+  /**
+   * Circular reveal: every floating-bar tap grows a circle from the finger until it fills the
+   * screen, showing the chosen section inside it (View Transitions API, with a colour-wipe fallback).
+   */
+  let revealing = false, revealBusy = false;
+  function reveal(nav, x, y) {
+    const root = document.documentElement;
+    if (!motionOn() || revealBusy) { go(nav); return; }
+    const R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 8;
+    const run = () => { revealing = true; try { go(nav); } finally { revealing = false; } };
+    haptic('tick');
+    revealBusy = true;
+    const done = () => { revealBusy = false; root.classList.remove('vt'); };
+    const ring = document.createElement('div');
+    ring.className = 'nav-ring';
+    ring.style.cssText = `left:${x}px;top:${y}px;width:${R * 2}px;height:${R * 2}px;margin:${-R}px 0 0 ${-R}px`;
+    if (document.startViewTransition && !root.classList.contains('lite')) {
+      root.classList.add('vt');
+      let t;
+      try { t = document.startViewTransition(run); } catch (_) { done(); run(); return; }
+      t.ready.then(() => {
+        const ease = 'cubic-bezier(.32,0,.08,1)';
+        root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R * 0.18}px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`], offset: [0, 0.18, 1] }, { duration: 620, easing: ease, pseudoElement: '::view-transition-new(root)' });
+        root.animate({ transform: ['scale(1)', 'scale(.93)'], filter: ['brightness(1)', 'brightness(.62)'] }, { duration: 620, easing: ease, pseudoElement: '::view-transition-old(root)' });
+        document.body.appendChild(ring);
+        ring.animate([{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(1)', opacity: 0.9, offset: 0.9 }, { transform: 'scale(1.02)', opacity: 0 }], { duration: 620, easing: ease }).onfinish = () => ring.remove();
+      }).catch(() => {});
+      t.finished.then(done, done);
+      setTimeout(done, 1500);
+    } else {
+      // Fallback: a colour circle pops out of the finger, the section swaps underneath, then it fades.
+      ring.classList.add('fill');
+      document.body.appendChild(ring);
+      const a = ring.animate([{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.32,0,.08,1)', fill: 'forwards' });
+      a.onfinish = () => { run(); ring.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).onfinish = () => { ring.remove(); done(); }; };
+      setTimeout(() => { if (ring.isConnected) { ring.remove(); } done(); }, 1500);
+    }
+  }
+
   function go(nav) {
     // Leaving a full-screen page (Settings / About) from the floating bar closes it first.
     if (nav !== 'theme') closeDialog($('#themeDlg'));
@@ -2522,12 +2592,17 @@
     const bar = $('.navbar'), btn = bar && $(`.nav-btn[data-nav="${cur}"]`, bar), pill = bar && $('.nav-pill', bar);
     if (btn && pill && bar.offsetWidth) {
       const br = bar.getBoundingClientRect(), r = btn.getBoundingClientRect();
-      pill.style.width = r.width + 'px';
-      pill.style.transform = `translateX(${(r.left - br.left).toFixed(1)}px)`;
+      // The circle can never leave the bar: clamp its width and position to the bar's inner box.
+      const pad = 4, w = Math.max(0, Math.min(r.width, br.width - pad * 2));
+      const x = Math.max(pad, Math.min(br.width - w - pad, r.left - br.left));
+      pill.style.width = w.toFixed(1) + 'px';
+      pill.style.transform = `translateX(${x.toFixed(1)}px)`;
       pill.classList.add('on');
     }
   }
   window.addEventListener('resize', () => setTimeout(updateNav, 60));
+  // Keep the circle glued inside the bar while the bar itself animates (shrinking on scroll, minimal mode…).
+  if (typeof ResizeObserver !== 'undefined') { let rq = 0; new ResizeObserver(() => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; if (!$('#navbar').classList.contains('dragging')) updateNav(); }); }).observe($('#navbar')); }
   // Liquid glass: the specular highlight follows your finger / pointer.
   document.addEventListener('pointermove', (e) => {
     const g = e.target.closest && e.target.closest('.lg');
@@ -2575,7 +2650,8 @@
     let d = null;
     const xNow = () => { const m = /translateX\(([-\d.]+)px\)/.exec(pill.style.transform || ''); return m ? Number(m[1]) : 0; };
     const place = (clientX) => {
-      const x = Math.max(4, Math.min(d.br.width - d.w - 4, clientX - d.br.left - d.w / 2));
+      const pad = 4 + d.w * 0.05; // room for the slight grow while lifted
+      const x = Math.max(pad, Math.min(d.br.width - d.w - pad, clientX - d.br.left - d.w / 2));
       pill.style.transform = `translateX(${x.toFixed(1)}px)`;
       const cx = d.br.left + x + d.w / 2;
       let hit = null;
@@ -2609,7 +2685,7 @@
         const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
         window.addEventListener('click', swallow, { capture: true, once: true });
         setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
-        if (best) go(best.dataset.nav); else updateNav();
+        if (best) { const pr = pill.getBoundingClientRect(); reveal(best.dataset.nav, pr.left + pr.width / 2, pr.top + pr.height / 2); } else updateNav();
       }
       d = null;
     };

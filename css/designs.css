@@ -363,3 +363,17 @@ html.tex-board .squares { background: var(--board-img) center / 100% 100% no-rep
 html.tex-board .sq, html.tex-board .sq.dark { background: transparent !important; }
 .bo-sq.tex { background-size: 400% 400% !important; background-position: 0 0 !important; }
 .bo-sq.tex i { background: transparent !important; }
+
+/* The circle must never leave the floating bar: clip it to the bar and use a non-overshooting curve. */
+.navbar { overflow: hidden; overflow: clip; contain: paint; }
+.nav-pill { transition: transform 460ms cubic-bezier(.2, .9, .25, 1), width 460ms cubic-bezier(.2, .9, .25, 1), opacity 300ms !important; max-width: calc(100% - 8px); }
+.navbar.dragging .nav-pill { scale: 1.08 1 !important; transition: width 300ms cubic-bezier(.2, .9, .25, 1), opacity 200ms, scale 300ms cubic-bezier(.2, .9, .25, 1), box-shadow 300ms !important; }
+
+/* Circular reveal on floating-bar taps */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 2; }
+::view-transition-old(root) { z-index: 1; transform-origin: center; }
+html.vt .scrim, html.vt .scrim .dialog, html.vt #home, html.vt .home, html.vt .page { animation: none !important; }
+.nav-ring { position: fixed; z-index: 9999; border-radius: 50%; pointer-events: none; box-sizing: border-box;
+  border: 3px solid color-mix(in srgb, var(--md-primary) 70%, white); box-shadow: 0 0 24px color-mix(in srgb, var(--md-primary) 50%, transparent), inset 0 0 24px color-mix(in srgb, var(--md-primary) 35%, transparent); transform: scale(0); }
+.nav-ring.fill { border: 0; background: radial-gradient(circle, var(--md-primary-container, var(--md-primary)) 60%, color-mix(in srgb, var(--md-primary) 60%, transparent)); box-shadow: none; }
