@@ -4,7 +4,7 @@
 in the way. Capture the king to win. Prefer the real thing? There's a Normal Chess mode against
 **Stockfish 19** as well.
 
-**📱 [Download the Android app (APK)](https://github.com/realmenotenigg1a-ai/Illegal-chess/releases/tag/apk-latest)**
+**📱 [Download the Android app (APK)](https://github.com/6orig/Illegal-chess/releases/tag/apk-latest)**
 Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It runs offline on Android 5.0 and newer.
 
 ---
@@ -30,7 +30,7 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 - Lots of bug fixes and layout fixes for small phones.
 
 > ⚠️ **Multiplayer has not been fully tested yet.** It works in our automated tests, but it hasn't had
-> much real-world use. Please [open an issue](https://github.com/realmenotenigg1a-ai/Illegal-chess/issues)
+> much real-world use. Please [open an issue](https://github.com/6orig/Illegal-chess/issues)
 > if something breaks.
 
 ## How to play
@@ -92,7 +92,7 @@ python3 -m http.server 8000
 
 - `android/build.sh` builds the APK with the plain Android SDK tools: `ANDROID_HOME=/path/to/sdk android/build.sh`
 - On every push, GitHub Actions builds the APK, publishes it to the
-  [apk-latest](https://github.com/realmenotenigg1a-ai/Illegal-chess/releases/tag/apk-latest) release,
+  [apk-latest](https://github.com/6orig/Illegal-chess/releases/tag/apk-latest) release,
   checks the online relays and smoke-tests the app on an Android emulator.
 - Builds are signed with the debug key in the repo (`android/debug.p12`, password `android`). That's fine
   for sharing with friends, but not for the Play Store. To use your own key, add the secrets
@@ -102,7 +102,7 @@ python3 -m http.server 8000
 
 illChess is **open source** under the [MIT License](LICENSE). You're free to **fork it, change it, remix it
 and publish your own version**, as long as you **credit us**: keep the copyright notice and link back to
-this repository, for example "Based on illChess by realmenotenigg1a-ai".
+this repository, for example "Based on illChess by 6orig".
 
 Bundled third-party parts keep their own licences (see [ASSETS-LICENSE.md](ASSETS-LICENSE.md)):
 - Stockfish is GPL v3.
