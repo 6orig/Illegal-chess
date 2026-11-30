@@ -31,6 +31,12 @@
     { id: 'night', name: 'Midnight', l: '#4b5363', d: '#232833' },
     { id: 'mono', name: 'Mono', l: '#e9e9e9', d: '#8a8a8a' },
     { id: 'glass', name: 'Glass' },
+    { id: 'tx-maple', name: 'Maple', l: '#f2d7a6', d: '#a8653a', img: 'boards/maple.jpg' },
+    { id: 'tx-marble', name: 'Marble', l: '#ececec', d: '#5f8576', img: 'boards/marble.jpg' },
+    { id: 'tx-slate', name: 'Slate', l: '#a9adb1', d: '#5d6064', img: 'boards/slate.jpg' },
+    { id: 'tx-leather', name: 'Leather', l: '#d8b48c', d: '#7a4520', img: 'boards/leather.jpg' },
+    { id: 'tx-felt', name: 'Felt', l: '#e3d8c2', d: '#3f7d4c', img: 'boards/felt.jpg' },
+    { id: 'tx-metal', name: 'Steel', l: '#d4d6d8', d: '#5b6578', img: 'boards/metal.jpg' },
   ];
   const DESIGNS = [
     { id: 'material', name: 'Material You', by: 'Google' },
@@ -158,6 +164,8 @@
       sel = rgba(P.tertiary(dark ? 74 : 76), 0.85);
     }
     coord = [darkSq, light];
+    root.classList.toggle('tex-board', !!(B && B.img));
+    if (B && B.img) root.style.setProperty('--board-img', `url("${new URL(B.img, document.baseURI).href}")`); else root.style.removeProperty('--board-img');
     root.style.setProperty('--sq-light', light);
     root.style.setProperty('--sq-dark', darkSq);
     root.style.setProperty('--coord-on-light', coord[0]);

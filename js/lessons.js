@@ -1,0 +1,96 @@
+/*
+ * illChess tutorial: interactive lessons.
+ * Each lesson is a real position on the main board. You make the move; the coach checks it.
+ *   variant: 'normal' (chess.js rules) or 'illegal' (Illegal Chess rules)
+ *   sol:     exact UCI moves (yours and the scripted replies, alternating), or
+ *   goal:    'check' | 'mate' (normal) / 'king' | 'promote' (illegal) with `tries` moves allowed.
+ */
+(function () {
+  'use strict';
+  const L = [
+    // ---------------------------------------------------------------- Basics
+    { ch: 'Basics', id: 'rook', title: 'The rook', icon: 'R',
+      text: 'The rook moves any number of squares in a straight line: up, down, left or right. Capture the knight on a8.',
+      fen: 'n6k/8/8/8/8/8/8/R3K3 w - - 0 1', sol: ['a1a8'], ok: 'Rooks love open files. Notice it also gives check along the 8th rank.' },
+    { ch: 'Basics', id: 'bishop', title: 'The bishop', icon: 'B',
+      text: 'The bishop moves diagonally, as far as it likes. It always stays on squares of one colour. Capture the rook.',
+      fen: '7k/8/8/8/8/2r5/8/B3K3 w - - 0 1', sol: ['a1c3'], ok: 'A bishop on a long diagonal controls the whole board.' },
+    { ch: 'Basics', id: 'queen', title: 'The queen', icon: 'Q',
+      text: 'The queen moves like a rook and a bishop together. She is your strongest piece. Capture the knight on h5.',
+      fen: '7k/8/8/7n/8/8/8/3QK3 w - - 0 1', sol: ['d1h5'], ok: 'Worth about nine pawns. Do not lose her cheaply!' },
+    { ch: 'Basics', id: 'knight', title: 'The knight', icon: 'N',
+      text: 'The knight jumps in an L: two squares one way, then one square sideways. It is the only piece that can hop over others. Capture the bishop on f3.',
+      fen: '7k/8/8/8/8/5b2/5PPP/4K1N1 w - - 0 1', sol: ['g1f3'], ok: 'It jumped right over your own pawns.' },
+    { ch: 'Basics', id: 'king', title: 'The king', icon: 'K',
+      text: 'The king moves one square in any direction. The black pawn is giving check! Capture it with the king.',
+      fen: '7k/8/8/8/8/8/3p4/4K3 w - - 0 1', sol: ['e1d2'], ok: 'The king can capture too, as long as the square is not defended.' },
+    { ch: 'Basics', id: 'pawn', title: 'The pawn', icon: 'P',
+      text: 'Pawns move straight forward, but capture one square diagonally forward. The knight is checking your king: capture it with the pawn.',
+      fen: '7k/8/8/8/8/3n4/4P3/4K3 w - - 0 1', sol: ['e2d3'], ok: 'Pawns are small, but they are the soul of chess.' },
+    { ch: 'Basics', id: 'double', title: 'Two steps', icon: 'P',
+      text: 'On its very first move a pawn may advance two squares. Push the e-pawn two squares to e4.',
+      fen: '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1', sol: ['e2e4'], ok: '1. e4 is the most popular first move in chess.' },
+    // ---------------------------------------------------------------- Special moves
+    { ch: 'Special moves', id: 'castle', title: 'Castling', icon: 'K',
+      text: 'Castling tucks your king away and activates the rook in one move. Move the king two squares towards the rook on h1.',
+      fen: '4k3/8/8/8/8/8/8/4K2R w K - 0 1', sol: ['e1g1'], ok: 'The rook hopped to f1. You can only castle if neither piece has moved and the king is not in check.' },
+    { ch: 'Special moves', id: 'queenside', title: 'Long castling', icon: 'K',
+      text: 'You can castle on the queen side too. Move the king two squares to the left.',
+      fen: '4k3/8/8/8/8/8/8/R3K3 w Q - 0 1', sol: ['e1c1'], ok: 'Long castling puts the rook straight onto the d-file.' },
+    { ch: 'Special moves', id: 'ep', title: 'En passant', icon: 'P',
+      text: 'Black just pushed d7–d5, jumping past your pawn. For one move only you may capture it as if it had moved one square: take en passant on d6.',
+      fen: '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1', sol: ['e5d6'], ok: 'The strangest rule in chess, and you just used it.' },
+    { ch: 'Special moves', id: 'promo', title: 'Promotion', icon: 'Q',
+      text: 'A pawn that reaches the last rank turns into a queen, rook, bishop or knight. Push it to e8 and pick a queen.',
+      fen: '7k/4P3/8/8/8/8/8/4K3 w - - 0 1', sol: ['e7e8q'], anyPromo: true, ok: 'From the smallest piece to the strongest.' },
+    // ---------------------------------------------------------------- Winning
+    { ch: 'Check & mate', id: 'check', title: 'Check', icon: 'K',
+      text: 'Attacking the king is called check. The opponent must deal with it right away. Give check with your rook.',
+      fen: '4k3/8/8/8/8/8/8/R5K1 w - - 0 1', goal: 'check', ok: 'Check! The king has to move, block or capture.' },
+    { ch: 'Check & mate', id: 'backrank', title: 'Back-rank mate', icon: 'R',
+      text: 'Checkmate means the king is in check and has no escape. The black king is boxed in by its own pawns. Deliver mate!',
+      fen: '6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', goal: 'mate', ok: 'Checkmate! Always give your king an escape square (luft).' },
+    { ch: 'Check & mate', id: 'qmate', title: 'Queen mate', icon: 'Q',
+      text: 'With the help of your king, the queen can mate on her own. Find the checkmate (careful: do not stalemate!).',
+      fen: '7k/8/6K1/8/8/8/8/5Q2 w - - 0 1', goal: 'mate', ok: 'King and queen working together. Textbook!' },
+    { ch: 'Check & mate', id: 'smother', title: 'Smothered mate', icon: 'N',
+      text: 'The black king is surrounded by its own pieces. One knight jump ends the game.',
+      fen: '6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', goal: 'mate', ok: 'Smothered! Only a knight can do that.' },
+    { ch: 'Check & mate', id: 'stalemate', title: 'Do not stalemate', icon: 'K',
+      text: 'If the side to move has no legal move but is NOT in check, the game is a draw (stalemate). Many queen moves stalemate or let the king out. Find a mate.',
+      fen: 'k7/8/1K6/8/8/8/8/7Q w - - 0 1', goal: 'mate', ok: 'Mate, not stalemate. Always check that the king has a move first.' },
+    // ---------------------------------------------------------------- Tactics
+    { ch: 'Tactics', id: 'fork', title: 'The fork', icon: 'N',
+      text: 'A fork attacks two things at once. Jump your knight to a square that checks the king AND attacks the queen.',
+      fen: 'q3k3/8/8/1N6/8/8/8/4K3 w - - 0 1', sol: ['b5c7', 'e8e7', 'c7a8'], ok: 'The king had to move, and the queen fell. Classic royal fork.' },
+    { ch: 'Tactics', id: 'skewer', title: 'The skewer', icon: 'B',
+      text: 'A skewer attacks a valuable piece that must move, exposing the piece behind it. Check the king along the diagonal, then win the rook.',
+      fen: '8/8/8/8/3k3B/8/1r6/7K w - - 0 1', sol: ['h4f6', 'd4d3', 'f6b2'], ok: 'The king had to step aside and the rook behind it was lost. That is a skewer.' },
+    { ch: 'Tactics', id: 'pin', title: 'The pin', icon: 'B',
+      text: 'A pinned piece cannot move without exposing something bigger. The knight is pinned to the king by your bishop: attack it with a pawn.',
+      fen: '4k3/8/2n5/1B6/3P4/8/8/4K3 w - - 0 1', sol: ['d4d5'], ok: 'The pinned knight cannot run. Pins win material.' },
+    { ch: 'Tactics', id: 'mate2', title: 'Mate in 2', icon: 'Q',
+      text: 'A real puzzle from a lichess game. Black just moved the rook. Find mate in two: check first, then finish it.',
+      fen: '6k1/5ppp/8/4rP2/1r4P1/2RK3P/8/7B b - - 0 47', sol: ['b4b5', 'c3c8', 'e5e8', 'c8e8'], autoFirst: true, ok: 'The black rook had to block, and you took it with mate. Back ranks are dangerous!' },
+    // ---------------------------------------------------------------- Illegal Chess
+    { ch: 'Illegal Chess', id: 'i-any', title: 'Any piece, any square', icon: 'P', variant: 'illegal',
+      text: 'In Illegal Chess every piece can fly to any square in a straight line. Yes, even a pawn. Fly your pawn up the long diagonal and capture the king!',
+      fen: '7k/8/8/8/8/8/1P6/K7 w - - 0 1', goal: 'king', tries: 1, ok: 'There is no check and no checkmate: you win by capturing the king.' },
+    { ch: 'Illegal Chess', id: 'i-block', title: 'No passing through', icon: 'Q', variant: 'illegal',
+      text: 'A line must be completely empty. The knight on d4 blocks your queen. Capture the blocker first, then take the king. (Black passes in lessons.)',
+      fen: '7k/p6p/8/8/3n4/8/8/Q6K w - - 0 1', goal: 'king', tries: 2, ok: 'Smash the shield, then strike. That is the whole game.' },
+    { ch: 'Illegal Chess', id: 'i-friendly', title: 'Friendly fire', icon: 'R', variant: 'illegal',
+      text: 'Your own pawn on c3 is in the way. With friendly fire on you can capture your own pieces to open a line. Then take the king.',
+      fen: '7k/7p/8/8/8/2P5/8/Q6K w - - 0 1', goal: 'king', tries: 2, ok: 'Ruthless. But never capture your own king: that loses on the spot.' },
+    { ch: 'Illegal Chess', id: 'i-knight', title: 'Knights fly straight', icon: 'N', variant: 'illegal',
+      text: 'Knights move in straight lines here too, at any angle (jumping is only a house rule). Find the open line from your knight to the king.',
+      fen: '8/k7/p7/8/8/8/8/K5N1 w - - 0 1', goal: 'king', tries: 1, ok: 'Straight up the diagonal. Your knight is now a bishop, a rook and a queen.' },
+    { ch: 'Illegal Chess', id: 'i-promo', title: 'Promotion still counts', icon: 'Q', variant: 'illegal',
+      text: 'Pawns that reach the far rank still promote. Your pawn can even fly there from far away. Promote it!',
+      fen: 'k7/8/8/8/8/8/4P3/7K w - - 0 1', goal: 'promote', tries: 1, ok: 'A new queen. In Illegal Chess, a queen is not stronger than a pawn... but it looks great.' },
+    { ch: 'Illegal Chess', id: 'i-race', title: 'Race to the king', icon: 'K', variant: 'illegal',
+      text: 'Both kings are exposed, and it is your move. Whoever strikes first wins. Strike!',
+      fen: '3k4/8/8/8/8/8/8/3RK3 w - - 0 1', goal: 'king', tries: 1, ok: 'In Illegal Chess, tempo is everything. Always check if the king is open.' },
+  ];
+  window.ICLessons = L;
+})();

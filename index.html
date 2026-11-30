@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/play.css" />
   <link rel="stylesheet" href="css/v2.css" />
   <link rel="stylesheet" href="css/designs.css" />
+  <link rel="stylesheet" href="css/extras.css" />
   <script src="js/m3color.js"></script>
   <script src="js/theme.js"></script>
 </head>
@@ -221,6 +222,15 @@
 
       <!-- Game -->
       <section class="tab-body" id="tab-moves" hidden>
+        <div class="pz-bar" id="pzBar" hidden>
+          <div class="pz-head"><span class="pz-badge" id="pzBadge">Puzzle</span><span class="pz-meta" id="pzMeta"></span></div>
+          <div class="pz-actions">
+            <button class="btn tonal rip" id="pzHint"><svg class="ic"><use href="#i-hint"/></svg>Hint</button>
+            <button class="btn tonal rip" id="pzShow"><svg class="ic"><use href="#i-sparkle"/></svg>Solution</button>
+            <button class="btn tonal rip" id="pzRetry"><svg class="ic"><use href="#i-replay"/></svg>Retry</button>
+            <button class="btn filled rip" id="pzNext"><svg class="ic"><use href="#i-next"/></svg><span id="pzNextLabel">Next</span></button>
+          </div>
+        </div>
         <div class="coach" id="coach">
           <div class="coach-av"><img class="coach-img" src="img/bots/coach.svg" alt="Coach" /></div>
           <div class="coach-body" id="coachBody">
@@ -292,12 +302,89 @@
           <button class="btn tonal rip" id="homeFriend"><svg class="ic"><use href="#i-join"/></svg>With a friend</button>
         </div>
       </div>
+      <div class="home-more">
+        <button class="home-tile glass-card rip" data-home="puzzles" id="homePuzzles"><span class="ht-ic"><svg class="ic"><use href="#i-brain"/></svg></span><b>Puzzles</b><small>10,000+ real positions</small></button>
+        <button class="home-tile glass-card rip" data-home="learn" id="homeLearn"><span class="ht-ic"><svg class="ic"><use href="#i-coach"/></svg></span><b>Learn</b><small>Interactive tutorial</small></button>
+        <button class="home-tile glass-card rip" data-home="history" id="homeHistory"><span class="ht-ic"><svg class="ic"><use href="#i-clock"/></svg></span><b>History</b><small>Replay your games</small></button>
+      </div>
       <div class="home-actions">
         <button class="btn tonal rip" data-home="theme"><svg class="ic"><use href="#i-settings"/></svg>Settings</button>
         <button class="btn tonal rip" data-home="rules"><svg class="ic"><use href="#i-rules"/></svg>Rules</button>
       </div>
     </div>
   </section>
+
+  <!-- Puzzles page -->
+  <div class="scrim page" id="puzzlesDlg" hidden>
+    <div class="dialog puzzles-dialog" role="dialog" aria-modal="true">
+      <div class="page-bar"><button class="icon-btn page-back rip" id="puzzlesClose" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><div class="page-bar-title">Puzzles</div></div>
+      <div class="page-hero"><div class="page-title">Puzzles</div></div>
+      <div class="pz-hero glass-card">
+        <div class="pz-rating"><small>Puzzle rating</small><b id="pzRating">1000</b></div>
+        <div class="stat-grid" id="pzStatGrid"></div>
+      </div>
+      <div class="pz-big">
+        <button class="btn filled rip" id="pzStart"><svg class="ic"><use href="#i-play"/></svg>Solve puzzles</button>
+        <div class="pz-row">
+          <button class="btn tonal rip" id="pzDaily"><svg class="ic"><use href="#i-star"/></svg>Daily puzzle</button>
+          <button class="btn tonal rip" id="pzRush"><svg class="ic"><use href="#i-timer"/></svg>Puzzle Rush</button>
+        </div>
+      </div>
+      <div class="set-group"><div class="set-title">Difficulty</div>
+        <div class="seg" id="pzDiff"><button class="rip" data-val="-300">Easier</button><button class="rip" data-val="0">Normal</button><button class="rip" data-val="300">Harder</button></div>
+      </div>
+      <div class="set-group"><div class="set-title">Theme</div>
+        <div class="chips" id="pzThemes"></div>
+        <small class="set-note"><span id="pzCount">10,000+</span> puzzles from real lichess.org games (public domain, CC0). Puzzle Rush: 3 minutes, 3 mistakes, and they get harder as you go.</small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Learn page (tutorial) -->
+  <div class="scrim page" id="learnDlg" hidden>
+    <div class="dialog learn-dialog" role="dialog" aria-modal="true">
+      <div class="page-bar"><button class="icon-btn page-back rip" id="learnClose" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><div class="page-bar-title">Learn</div></div>
+      <div class="page-hero"><div class="page-title">Learn</div></div>
+      <div class="learn-hero glass-card">
+        <div><b>From zero to checkmate</b><small id="learnProgText"></small></div>
+        <div class="learn-prog" id="learnProg"><i></i></div>
+        <button class="btn filled rip" id="learnGo"><svg class="ic"><use href="#i-play"/></svg>Continue</button>
+      </div>
+      <div id="learnList"></div>
+    </div>
+  </div>
+
+  <!-- History page -->
+  <div class="scrim page" id="historyDlg" hidden>
+    <div class="dialog history-dialog" role="dialog" aria-modal="true">
+      <div class="page-bar"><button class="icon-btn page-back rip" id="historyClose" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><div class="page-bar-title">History</div></div>
+      <div id="histListWrap">
+        <div class="page-hero"><div class="page-title">History</div></div>
+        <div class="stat-grid glass-card" id="histStats"></div>
+        <div class="hist-list" id="histList"></div>
+        <button class="btn tonal rip hist-clear" id="histClear"><svg class="ic"><use href="#i-close"/></svg><span id="histClearLabel">Clear history</span></button>
+      </div>
+      <div class="hist-viewer" id="histViewer" hidden>
+        <div class="hv-top"><button class="icon-btn tonal rip" id="hvBack" aria-label="All games"><svg class="ic"><use href="#i-prev"/></svg></button><b id="hvTitle"></b></div>
+        <div class="hv-board" id="hvBoard"></div>
+        <div class="hv-pos" id="hvPos"></div>
+        <input type="range" class="hv-range" id="hvRange" min="0" max="1" value="0" />
+        <div class="hv-ctl">
+          <button class="icon-btn rip" id="hvFirst" aria-label="First"><svg class="ic"><use href="#i-first"/></svg></button>
+          <button class="icon-btn rip" id="hvPrev" aria-label="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+          <button class="icon-btn tonal rip" id="hvPlay" aria-label="Auto-play"><svg class="ic"><use href="#i-play"/></svg></button>
+          <button class="icon-btn rip" id="hvNext" aria-label="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+          <button class="icon-btn rip" id="hvLast" aria-label="Last"><svg class="ic"><use href="#i-last"/></svg></button>
+        </div>
+        <div class="hv-moves" id="hvMoves"></div>
+        <div class="hv-actions">
+          <button class="btn tonal rip" id="hvPgn"><svg class="ic"><use href="#i-copy"/></svg>Copy PGN</button>
+          <button class="btn tonal rip" id="hvCopy"><svg class="ic"><use href="#i-copy"/></svg>Copy moves</button>
+          <button class="btn tonal rip" id="hvDelete"><svg class="ic"><use href="#i-close"/></svg>Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Game over dialog -->
   <div class="scrim" id="modal" hidden>
@@ -354,6 +441,11 @@
         <div class="sets" id="optSet"></div>
       </div>
 
+      <div class="set-group"><div class="set-title">Sound pack</div>
+        <div class="seg seg-wrap" id="optPack"><button class="rip" data-val="synth">Classic</button><button class="rip" data-val="nes">8-bit</button><button class="rip" data-val="piano">Piano</button><button class="rip" data-val="futuristic">Futuristic</button><button class="rip" data-val="sfx">Arcade</button></div>
+        <small class="set-note">Tap a pack to hear it. Sound itself is switched on and off in the New game panel.</small>
+      </div>
+
       <div class="set-group"><div class="set-title">Glass</div>
         <div class="seg" id="optLook"><button class="rip" data-val="auto">Auto</button><button class="rip" data-val="off">Off</button><button class="rip" data-val="frosted">Frosted</button><button class="rip" data-val="liquid">Liquid glass</button></div>
         <div class="field-label">Floating bar</div>
@@ -379,7 +471,7 @@
       <div class="cr-hero">
         <svg class="logo-mark cr-logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logoMarkSym"/></svg>
         <div class="cr-name">ill<b>Chess</b></div>
-        <div class="cr-ver">Version <span id="appVersion">2.1</span></div>
+        <div class="cr-ver">Version <span id="appVersion">2.2</span></div>
       </div>
       <div class="set-group"><div class="set-title">Your stats</div><div class="cr-stats" id="crStats"></div></div>
       <div class="set-group"><div class="set-title">Trophies <span class="dim" id="trophyCount"></span></div><div class="trophies" id="trophyList"></div></div>
@@ -448,6 +540,8 @@
   <script src="js/trash.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/normal.js"></script>
+  <script src="js/lessons.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/liquid.js"></script>
 </body>
 </html>

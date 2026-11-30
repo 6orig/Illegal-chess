@@ -9,6 +9,16 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ✨ New in 2.2
+
+- **Puzzles**: 10,572 real puzzles from lichess.org games (public domain), with a puzzle rating, streaks, hints, show solution, 17 themes (mate in 1/2/3+, fork, pin, skewer, sacrifice…), three difficulty levels, a **Daily puzzle** and **Puzzle Rush** (3 minutes, 3 mistakes, getting harder).
+- **Learn**: an interactive tutorial with 26 lessons on the real board, from how each piece moves to castling, en passant, promotion, checkmate patterns, tactics (fork, pin, skewer, mate in 2) and the Illegal Chess rules.
+- **History**: every finished game is saved. Replay it move by move (auto-play, slider), copy the PGN or the moves.
+- **Liquid Glass, done properly**: each glass surface gets its own displacement map, ray-traced with Snell's law through a squircle bezel (IOR 1.5). Three refraction passes with slightly different strengths give real **chromatic aberration** at the rim, plus a baked specular highlight. The nav lens magnifies what it passes over. (Chromium / Android WebView; other browsers fall back to frosted glass.)
+- **19 new piece sets** (37 in total) and **6 photographic board textures** (Maple, Marble, Slate, Leather, Felt, Steel).
+- **Sound packs**: Classic, 8-bit, Piano, Futuristic and Arcade.
+- 3 new trophies. Fixed: Home / Play / Online in the floating bar now work while Settings or About is open.
+
 ## ✨ New in 2.1
 
 - **Each design is a full design system with its own look and features:**

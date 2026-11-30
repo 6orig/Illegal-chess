@@ -343,3 +343,23 @@ html[data-design="nothing"] .board-wrap.glyph-on[data-glyph="capture"]::after, h
 html[data-design="nothing"] .board-wrap.glyph-on[data-glyph="heavy"]::after { animation: glyphFlash 1400ms steps(1, end); }
 @keyframes glyphFlash { 0% { opacity: 1; } 18% { opacity: 0; } 30% { opacity: 1; } 55% { opacity: .35; } 75%, 100% { opacity: 0; } }
 html.lite[data-design="nothing"] .board-wrap::after { filter: none; }
+
+/* =============================================================================
+   LIQUID GLASS v3: per-element Snell's-law refraction + chromatic aberration
+   (displacement maps baked by js/liquid.js; Chromium / Android WebView only)
+   ============================================================================= */
+html.lq-on .lq { -webkit-backdrop-filter: var(--lq) brightness(1.03) !important; backdrop-filter: var(--lq) brightness(1.03) !important; }
+html.lq-on .nav-pill.lq { -webkit-backdrop-filter: var(--lq) !important; backdrop-filter: var(--lq) !important; background: rgba(255,255,255,.04) !important; }
+html.lq-on.dark .nav-pill.lq { background: rgba(255,255,255,.03) !important; }
+html.lq-on .navbar.lq { --lg-tint: color-mix(in srgb, var(--md-surface-container-lowest) 34%, transparent); }
+html.lq-on.dark .navbar.lq { --lg-tint: color-mix(in srgb, var(--md-surface-container) 46%, transparent); }
+html.lq-on .home-online.lq, html.lq-on .variant-chip.lq { background: color-mix(in srgb, var(--md-surface-container-lowest) 22%, transparent) !important; }
+html.lq-on.dark .home-online.lq, html.lq-on.dark .variant-chip.lq { background: color-mix(in srgb, var(--md-surface-container-high) 26%, transparent) !important; }
+/* The rim highlight is baked into the filter now, so the CSS imitation is toned down. */
+html.lq-on .navbar.lq::after { opacity: .45; }
+
+/* Textured boards (photographic material, see boards/) */
+html.tex-board .squares { background: var(--board-img) center / 100% 100% no-repeat; }
+html.tex-board .sq, html.tex-board .sq.dark { background: transparent !important; }
+.bo-sq.tex { background-size: 400% 400% !important; background-position: 0 0 !important; }
+.bo-sq.tex i { background: transparent !important; }

@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AND="$ROOT/android"
 OUT="$AND/out"
 VERSION_CODE="${1:-1}"
-VERSION_NAME="${2:-2.1}"
+VERSION_NAME="${2:-2.2}"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -n "$SDK" ] || { echo "ANDROID_HOME is not set" >&2; exit 1; }
 
@@ -26,7 +26,7 @@ mkdir -p "$OUT/compiled" "$OUT/classes" "$OUT/dex" "$OUT/assets/www"
 
 # 1. Bundle the web app
 cp "$ROOT/index.html" "$OUT/assets/www/"
-cp -r "$ROOT/css" "$ROOT/js" "$ROOT/pieces" "$ROOT/img" "$ROOT/fonts" "$OUT/assets/www/"
+cp -r "$ROOT/css" "$ROOT/js" "$ROOT/pieces" "$ROOT/img" "$ROOT/fonts" "$ROOT/boards" "$ROOT/sounds" "$ROOT/data" "$OUT/assets/www/"
 
 # 2. Compile & link resources
 "$BT/aapt2" compile --dir "$AND/res" -o "$OUT/compiled/res.zip"

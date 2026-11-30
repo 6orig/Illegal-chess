@@ -25,6 +25,25 @@
     { id: 'caliente', name: 'Caliente' },
     { id: 'chessnut', name: 'Chessnut' },
     { id: 'cburnett', name: 'Classic' },
+    { id: 'fantasy', name: 'Fantasy' },
+    { id: 'spatial', name: 'Spatial' },
+    { id: 'celtic', name: 'Celtic' },
+    { id: 'rhosgfx', name: 'RhosGFX' },
+    { id: 'shapes', name: 'Shapes' },
+    { id: 'kiwen-suwi', name: 'Kiwen-suwi' },
+    { id: 'firi', name: 'Firi' },
+    { id: 'totoy', name: 'Totoy' },
+    { id: 'papercut', name: 'Papercut' },
+    { id: 'merida', name: 'Merida' },
+    { id: 'mpchess', name: 'MPChess' },
+    { id: 'icpieces', name: 'IC Pieces' },
+    { id: 'gioco', name: 'Gioco' },
+    { id: 'tatiana', name: 'Tatiana' },
+    { id: 'dubrovny', name: 'Dubrovny' },
+    { id: 'anarcandy', name: 'Anarcandy' },
+    { id: 'cooke', name: 'Cooke' },
+    { id: 'horsey', name: 'Horsey' },
+    { id: 'xkcd', name: 'xkcd' },
   ];
   const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
   const EASE_DECEL = 'cubic-bezier(0.05, 0.7, 0.1, 1)';
@@ -49,7 +68,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '',
+    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -68,6 +87,8 @@
   if (!['off', 'normal', 'middle', 'strong'].includes(settings.trashLevel)) settings.trashLevel = settings.trash === false ? 'off' : 'middle';
   settings.trash = settings.trashLevel !== 'off';
   if (!PIECE_SETS.some((s) => s.id === settings.set)) settings.set = DEFAULTS.set;
+  if (!['synth', 'nes', 'piano', 'futuristic', 'sfx'].includes(settings.pack)) settings.pack = 'synth';
+  let PZ = null; // active puzzle / lesson (see the Puzzles & Learn section)
   const saveSettings = () => { try { localStorage.setItem('illegalchess-settings', JSON.stringify(settings)); } catch (_) { /* ignore */ } };
   // Online games use the host's house rules on both devices.
   const rules = () => (G && G.rulesO ? G.rulesO : { friendly: !!settings.friendly, knightJump: !!settings.knights });
@@ -137,7 +158,23 @@
     return b;
   }
 
+  /** Board array (with stable piece ids) from the placement part of a FEN. */
+  function boardFromFen(fen) {
+    const b = new Array(64).fill(null);
+    let id = 0;
+    fen.split(' ')[0].split('/').forEach((row, i) => {
+      let f = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) { f += Number(ch); continue; }
+        b[(7 - i) * 8 + f] = { id: id++, color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() };
+        f++;
+      }
+    });
+    return b;
+  }
+
   function createGame(status, o = {}) {
+    if (o.mode !== 'puzzle') { PZ = null; document.documentElement.classList.remove('pz', 'pz-lesson'); }
     clearTimeout(botTimer);
     clearTimeout(coachTimer);
     hideTalk();
@@ -148,8 +185,8 @@
     const time = o.time != null ? Number(o.time) : Number(settings.time);
     let bot = curBot(), level = curLevel();
     if (streak) ({ bot, level } = streakOpponent(settings.variant, streakOf(settings.variant).cur));
-    const board = initialBoard();
-    const normal = sNormal();
+    const board = o.fen ? boardFromFen(o.fen) : initialBoard();
+    const normal = o.variant ? o.variant === 'normal' : sNormal();
     if (normal) SF.cancel();
     G = {
       status, // 'idle' | 'playing' | 'over'
@@ -164,7 +201,8 @@
       botColor: other(human),
       time,
       board,
-      turn: 'w',
+      startFen: o.fen || null,
+      turn: o.fen ? o.fen.split(' ')[1] : 'w',
       moves: [],
       positions: [board],
       view: 0,
@@ -177,7 +215,7 @@
       coachTyping: false,
     };
     if (normal) {
-      G.chess = new window.Chess();
+      G.chess = o.fen ? new window.Chess(o.fen) : new window.Chess();
       G.evals = new Map(); // FEN -> white-POV evaluation (or a pending Promise)
       G.legal = legalMap();
     }
@@ -186,7 +224,7 @@
     promoPending = null;
     marks.clear();
     arrows = [];
-    flipped = (G.mode === 'bot' || G.mode === 'online') && human === 'b';
+    flipped = (G.mode === 'bot' || G.mode === 'online' || G.mode === 'puzzle') && human === 'b';
     promoEl.hidden = true;
     closeDialog($('#modal'), true);
     buildSquares();
@@ -233,6 +271,7 @@
   function canSelect(sq) {
     const p = G.board[sq];
     if (!p || G.status !== 'playing' || !isLive() || promoPending) return false;
+    if (G.mode === 'puzzle') return p.color === G.human && G.turn === G.human && !!PZ && !PZ.busy;
     if (G.mode === 'bot' || G.mode === 'online') return p.color === G.human && G.turn === G.human && !G.botThinking;
     if (settings.turns || G.variant === 'normal') return p.color === G.turn;
     return true;
@@ -354,8 +393,7 @@
     arrows = [];
     newMoveIdx = G.moves.length - 1;
     sound(m.check ? 'check' : captured ? 'capture' : castle ? 'castle' : 'move');
-    coachTyping(true);
-    reviewMove(G.moves.length - 1);
+    if (G.mode !== 'puzzle') { coachTyping(true); reviewMove(G.moves.length - 1); }
 
     const c = G.chess;
     if (c.isCheckmate()) { endGame(p.color, 'by checkmate'); return; }
@@ -444,6 +482,7 @@
   }
 
   function makeMove(from, to, promo) {
+    if (G.mode === 'puzzle' && PZ && !PZ.auto && !pzAccept(from, to, promo)) return;
     if (G.variant === 'normal') return makeMoveNormal(from, to, promo);
     const prev = G.board;
     const board = prev.slice();
@@ -496,6 +535,7 @@
   }
 
   function endGame(winner, reason) {
+    if (G.mode === 'puzzle') { renderAll(true); return; } // puzzles and lessons finish on their own
     if (G.status === 'over') return;
     G.status = 'over';
     G.over = { winner, reason };
@@ -970,6 +1010,10 @@
   }
 
   function playerInfo(color) {
+    if (G.mode === 'puzzle' && PZ) {
+      if (color === G.human) return { name: 'You', rating: PZ.kind === 'puzzle' ? `(${Math.round(pzStats.rating)})` : '', html: pc(color, 'k'), bg: 'var(--md-primary-container)' };
+      return { name: PZ.kind === 'puzzle' ? 'Puzzle' : 'Lesson', rating: PZ.kind === 'puzzle' && PZ.rating ? `(${PZ.rating})` : '', html: pc(color, 'k'), bg: 'var(--md-tertiary-container)' };
+    }
     if (G.mode === 'online') {
       if (color === G.human) return { name: onlineName() + ' (you)', rating: '', html: initialAv(onlineName()), bg: 'var(--md-primary-container)' };
       const nm = ON ? ON.oppName : 'Friend';
@@ -1062,7 +1106,7 @@
     if (G.variant === 'normal') {
       let ev = null;
       for (let v = G.view; v >= 0 && !ev; v--) {
-        const fen = v === 0 ? START_FEN : G.moves[v - 1].fenAfter;
+        const fen = v === 0 ? (G.startFen || START_FEN) : G.moves[v - 1].fenAfter;
         const e = G.evals.get(fen);
         if (e && !(e instanceof Promise)) ev = e;
       }
@@ -1094,7 +1138,7 @@
   // Coach (live reviewer)
   // ---------------------------------------------------------------------------
   function coachTyping(on) {
-    if (!settings.coach) return;
+    if (!settings.coach || G.mode === 'puzzle') return;
     clearTimeout(coachTimer);
     G.coachTyping = on;
     if (G.variant === 'normal') return; // cleared when Stockfish's review arrives
@@ -1133,6 +1177,7 @@
   }
 
   function renderCoach(reveal) {
+    if (G.mode === 'puzzle' && PZ) { $('#coach').hidden = false; pzCoach(); return; }
     $('#coach').hidden = !settings.coach;
     if (!settings.coach || G.status === 'idle') return;
     if (G.coachTyping) {
@@ -1581,8 +1626,29 @@
   // Sound (synthesized, no assets)
   // ---------------------------------------------------------------------------
   let actx = null;
+  const packCache = {};
+  function packSound(type) {
+    const over = G && G.over;
+    const endFile = !over || !over.winner ? 'Draw' : (G.mode === 'local' || over.winner === G.human) ? 'Victory' : 'Defeat';
+    const map = { move: 'Move', capture: 'Capture', check: 'Check', castle: 'Move', start: 'GenericNotify', end: endFile, solve: 'Victory', boom: 'Explosion', low: 'LowTime', streak: 'Berserk' };
+    const f = map[type];
+    if (!f) return false;
+    const src = `sounds/${settings.pack}/${f}.mp3`;
+    try {
+      const a = packCache[src] || (packCache[src] = new Audio(src));
+      const b = a.cloneNode();
+      b.volume = 0.85;
+      const pr = b.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    } catch (_) { return false; }
+    return true;
+  }
   function sound(type) {
     if (!settings.sound) return;
+    if (settings.pack && settings.pack !== 'synth' && packSound(type)) return;
+    if (type === 'solve' || type === 'streak') type = 'start';
+    if (type === 'boom') type = 'capture';
+    if (type === 'low') return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       if (actx.state === 'suspended') actx.resume();
@@ -1750,6 +1816,7 @@
 
   function onGameOver(winner) {
     G.endQuote = null;
+    try { saveHistory(winner); } catch (e) { console.error(e); }
     try { trackGameOver(winner); } catch (e) { console.error(e); }
     haptic('heavy');
     if (G.streak) {
@@ -2130,6 +2197,9 @@
   const saveStats = () => { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) { /* ignore */ } };
   const TROPHIES = [
     { id: 'first', ic: 'trophy', name: 'First blood', desc: 'Win your first game' },
+    { id: 'scholar', ic: 'rules', name: 'Graduate', desc: 'Finish every tutorial lesson' },
+    { id: 'puzzle10', ic: 'brain', name: 'Puzzler', desc: 'Solve 10 puzzles' },
+    { id: 'puzzle1500', ic: 'star', name: 'Tactician', desc: 'Reach a 1500 puzzle rating' },
     { id: 'five', ic: 'medal', name: 'Bot slayer', desc: 'Win 5 games' },
     { id: 'twenty', ic: 'crown', name: 'Royalty', desc: 'Win 20 games' },
     { id: 'streak3', ic: 'streak', name: 'On fire', desc: 'Reach a 3-win streak' },
@@ -2417,6 +2487,12 @@
 
   $$('[data-nav]').forEach((n) => n.addEventListener('click', () => go(n.dataset.nav)));
   function go(nav) {
+    // Leaving a full-screen page (Settings / About) from the floating bar closes it first.
+    if (nav !== 'theme') closeDialog($('#themeDlg'));
+    if (nav !== 'credits') closeDialog($('#creditsDlg'));
+    for (const k of ['puzzles', 'learn', 'history']) if (nav !== k) closeDialog($('#' + k + 'Dlg'));
+    if (nav === 'puzzles' || nav === 'learn' || nav === 'history') { openPage(nav); updateNav(); return; }
+    if (nav !== 'rules' && nav !== 'credits' && nav !== 'theme') closeDialog($('#rules'));
     if (nav === 'home') showHome();
     else if (nav === 'rules') { closeDialog($('#creditsDlg'), true); openDialog($('#rules')); }
     else if (nav === 'theme') { syncThemeUI(); openDialog($('#themeDlg')); }
@@ -2582,7 +2658,7 @@
     $('#seedName').textContent = seed ? '· ' + seed.name : '';
     $$('#optThemeMode button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.mode));
     $('#optDesign').innerHTML = T.DESIGNS.map((d) => `<button class="design rip d-${d.id}" data-val="${d.id}"><span class="dz-prev"><i></i><i></i><i></i></span><b>${d.name}</b><small>${d.by}</small></button>`).join('');
-    $('#optBoard').innerHTML = T.BOARDS.map((b) => `<button class="board-opt rip" data-val="${b.id}" title="${b.name}"><span class="bo-sq b-${b.id}"${b.l ? ` style="--l:${b.l};--d:${b.d}"` : ''}><i></i><i></i><i></i><i></i></span><small>${b.name}</small></button>`).join('');
+    $('#optBoard').innerHTML = T.BOARDS.map((b) => `<button class="board-opt rip" data-val="${b.id}" title="${b.name}"><span class="bo-sq b-${b.id}${b.img ? ' tex' : ''}"${b.img ? ` style="background-image:url(${b.img})"` : b.l ? ` style="--l:${b.l};--d:${b.d}"` : ''}><i></i><i></i><i></i><i></i></span><small>${b.name}</small></button>`).join('');
     const hasIcon = !!(window.AndroidBridge && AndroidBridge.setIcon);
     $('#iconBox').hidden = !hasIcon;
     if (hasIcon) $('#optIcon').innerHTML = ICONS.map((c) => `<button class="icon-opt rip" data-val="${c.id}" title="${c.name}" style="--a:${c.bg};--b:${c.fg}"><span class="io-tile"><svg viewBox="0 0 48 48"><use href="#logoMarkSym"/></svg></span><small>${c.name}</small></button>`).join('');
@@ -2725,7 +2801,7 @@
   function syncHome() {
     for (const v of ['illegal', 'normal']) {
       const card = $(v === 'normal' ? '#homeNormal' : '#homeIllegal');
-      const live = G && G.variant === v && G.status === 'playing';
+      const live = G && G.variant === v && G.status === 'playing' && G.mode !== 'puzzle';
       card.classList.toggle('resume', !!live);
       $('.hc-go-label', card).textContent = live ? 'Resume game' : 'Play';
     }
@@ -2733,7 +2809,7 @@
 
   function showHome() {
     if (homeOpen()) return;
-    for (const id of ['#themeDlg', '#rules', '#modal', '#creditsDlg']) closeDialog($(id), true);
+    for (const id of ['#themeDlg', '#rules', '#modal', '#creditsDlg', '#puzzlesDlg', '#learnDlg', '#historyDlg']) closeDialog($(id), true);
     syncHome();
     setTimeout(updateNav, 30);
     homeEl.hidden = false;
@@ -2751,7 +2827,7 @@
   }
 
   function chooseVariant(v) {
-    const resume = G && G.variant === v && G.status === 'playing';
+    const resume = G && G.variant === v && G.status === 'playing' && G.mode !== 'puzzle';
     sound('whoosh');
     if (!resume && ON && !(G.mode === 'online' && G.variant === v && G.status === 'over')) {
       if (G.mode === 'online' && G.status === 'playing') ON.room.send('resign', {});
@@ -2804,6 +2880,516 @@
     }).join('');
   })();
 
+  // ===========================================================================
+  // Puzzles, Learn (tutorial) and History  (v2.2)
+  // ===========================================================================
+  const PZ_KEY = 'illegalchess-puzzles', LEARN_KEY = 'illegalchess-learn', HIST_KEY = 'illegalchess-history';
+  const loadJ = (k, d) => { try { return { ...d, ...(JSON.parse(localStorage.getItem(k) || 'null') || {}) }; } catch (_) { return { ...d }; } };
+  const saveJ = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* full */ } };
+  const pzStats = loadJ(PZ_KEY, { rating: 1000, games: 0, solved: 0, failed: 0, streak: 0, best: 0, rushBest: 0, done: [], theme: 'all', diff: 0, daily: '' });
+  const learn = loadJ(LEARN_KEY, { done: [] });
+  let history = [];
+  try { history = JSON.parse(localStorage.getItem(HIST_KEY) || '[]') || []; } catch (_) { history = []; }
+  let PUZZLES = null, pzLoading = null;
+  const LESSONS = window.ICLessons || [];
+  const THEMES = [
+    ['all', 'All'], ['mateIn1', 'Mate in 1'], ['mateIn2', 'Mate in 2'], ['mateIn3', 'Mate in 3+'], ['fork', 'Fork'], ['pin', 'Pin'],
+    ['skewer', 'Skewer'], ['sacrifice', 'Sacrifice'], ['discoveredAttack', 'Discovered attack'], ['hangingPiece', 'Hanging piece'],
+    ['deflection', 'Deflection'], ['backRankMate', 'Back rank'], ['advancedPawn', 'Pawn push'], ['endgame', 'Endgame'],
+    ['middlegame', 'Middlegame'], ['opening', 'Opening'], ['defensiveMove', 'Defence'], ['quietMove', 'Quiet move'],
+  ];
+  const THEME_NAME = Object.fromEntries(THEMES);
+  const niceTheme = (t) => THEME_NAME[t] || t.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+
+  function loadPuzzles() {
+    if (PUZZLES) return Promise.resolve(PUZZLES);
+    if (!pzLoading) pzLoading = fetch('data/puzzles.json').then((r) => r.json()).then((d) => (PUZZLES = d)).catch((e) => { pzLoading = null; throw e; });
+    return pzLoading;
+  }
+
+  // --- Scripted positions (shared by puzzles and lessons) ---------------------
+  function startScripted(o) {
+    for (const id of ['#puzzlesDlg', '#learnDlg', '#historyDlg', '#themeDlg', '#creditsDlg', '#modal']) closeDialog($(id), true);
+    if (homeOpen()) hideHome();
+    if (ON) { try { netLeave(); } catch (_) { /* ignore */ } }
+    const turn = o.fen.split(' ')[1];
+    const human = o.autoFirst ? other(turn) : turn;
+    createGame('playing', { mode: 'puzzle', fen: o.fen, variant: o.variant || 'normal', human, time: 0 });
+    PZ = { ...o, i: 0, failed: false, hints: 0, busy: false, auto: false, state: 'play', tries: o.tries || 0, used: 0, msg: '' };
+    document.documentElement.classList.add('pz');
+    document.documentElement.classList.toggle('pz-lesson', o.kind === 'lesson');
+    document.documentElement.dataset.variant = G.variant;
+    $('#variantName').textContent = o.kind === 'lesson' ? 'Learn' : 'Puzzles';
+    $('#variantSub').textContent = o.kind === 'lesson' ? (o.variant === 'illegal' ? 'Illegal Chess lesson' : 'Chess lesson') : 'Tap to go home';
+    showTab('moves');
+    renderAll(false);
+    if (motionOn()) dealIn();
+    pzRender();
+    if (o.autoFirst) { PZ.busy = true; setTimeout(pzOpp, 900); }
+    updateNav();
+  }
+
+  function pzOpp() {
+    if (!PZ || G.mode !== 'puzzle' || PZ.i >= (PZ.sol || []).length) return;
+    const u = PZ.sol[PZ.i];
+    PZ.auto = true;
+    if (!isLive()) G.view = G.positions.length - 1;
+    makeMove(sqIdx(u.slice(0, 2)), sqIdx(u.slice(2, 4)), u[4] || null);
+    PZ.auto = false;
+    PZ.i++;
+    PZ.busy = false;
+    if (PZ.i >= PZ.sol.length) pzSolved(); else { renderCoach(); pzRender(); }
+  }
+
+  const uciOf = (from, to, promo) => sqName(from) + sqName(to) + (promo || '');
+
+  /** Called before a human move is made. Returns false to refuse it (the piece snaps back). */
+  function pzAccept(from, to, promo) {
+    if (PZ.state === 'solved' || PZ.state === 'done' || G.turn !== G.human) return false;
+    const u = uciOf(from, to, promo);
+    const goal = PZ.goal;
+    if (G.variant === 'normal') {
+      let ok = false;
+      if (PZ.sol && PZ.i < PZ.sol.length) {
+        const exp = PZ.sol[PZ.i];
+        ok = u === exp || (PZ.anyPromo && u.slice(0, 4) === exp.slice(0, 4));
+        // Any checkmate is a correct last move, even if it is not the stored one.
+        if (!ok && PZ.i === PZ.sol.length - 1) {
+          try { const c = new window.Chess(G.chess.fen()); c.move({ from: sqName(from), to: sqName(to), promotion: promo || 'q' }); ok = c.isCheckmate(); } catch (_) { ok = false; }
+        }
+      } else if (goal === 'check' || goal === 'mate') {
+        try { const c = new window.Chess(G.chess.fen()); c.move({ from: sqName(from), to: sqName(to), promotion: promo || 'q' }); ok = goal === 'mate' ? c.isCheckmate() : c.inCheck(); } catch (_) { ok = false; }
+      }
+      if (!ok) { pzWrong(from, goal === 'mate' && G.chess ? 'That is not checkmate. The king can still escape or something can block.' : goal === 'check' ? 'That move does not attack the king.' : ''); return false; }
+      if (PZ.sol && PZ.i < PZ.sol.length) PZ.i++;
+      PZ.busy = true;
+      setTimeout(() => {
+        if (!PZ) return;
+        if (!PZ.sol || PZ.i >= PZ.sol.length) { pzSolved(); return; }
+        PZ.state = 'good'; renderCoach(); pzRender();
+        setTimeout(pzOpp, 520);
+      }, 0);
+      return true;
+    }
+    // Illegal Chess lessons: any reachable move is allowed; the goal is checked afterwards.
+    if (PZ.sol && PZ.i < PZ.sol.length) {
+      if (u !== PZ.sol[PZ.i]) { pzWrong(from); return false; }
+      PZ.i++;
+    }
+    PZ.used++;
+    PZ.busy = true;
+    setTimeout(() => {
+      if (!PZ) return;
+      const m = G.moves[G.moves.length - 1];
+      const won = m && m.kingCapture && m.captured.color !== m.color;
+      const lost = m && m.kingCapture && m.captured.color === m.color;
+      if (won || (goal === 'promote' && m && m.promo)) { pzSolved(); return; }
+      if (lost) { pzFail('You captured your own king. That loses instantly!'); return; }
+      if (PZ.sol && PZ.i < PZ.sol.length) { setTimeout(pzOpp, 520); return; }
+      if (PZ.used >= (PZ.tries || 1)) { pzFail(goal === 'promote' ? 'Not promoted yet. Reach the far rank with the pawn.' : 'The king is still standing. Look for an empty straight line.'); return; }
+      // Black passes in lessons so you can finish the idea.
+      G.turn = G.human; PZ.busy = false; PZ.state = 'good'; PZ.msg = 'Good. Now finish it!';
+      renderAll(true); pzRender();
+    }, 0);
+    return true;
+  }
+
+  function pzWrong(from, why) {
+    const first = !PZ.failed;
+    PZ.failed = true;
+    PZ.state = 'wrong';
+    PZ.msg = why || (PZ.kind === 'puzzle' ? 'Not the best move. Try again!' : 'Not quite. Read the hint and try again.');
+    sound('nope'); haptic('error');
+    const p = G.board[from];
+    const el = p && pieceEls.get(p.id);
+    if (el && motionOn()) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
+    selected = null;
+    setTimeout(() => { renderPieces(true); updateSquares(); }, 0);
+    if (PZ.kind === 'puzzle' && first) pzRate(false);
+    if (PZ.rush) { PZ.rush.strikes++; if (PZ.rush.strikes >= 3) { rushEnd(); return; } }
+    renderCoach(); pzRender();
+  }
+
+  function pzFail(msg) {
+    PZ.state = 'wrong'; PZ.msg = msg; PZ.failed = true;
+    sound('nope');
+    renderCoach(); pzRender();
+    PZ.busy = true;
+    const cur = PZ;
+    setTimeout(() => { if (PZ === cur) pzRetry(); }, 1600);
+  }
+
+  function pzSolved() {
+    PZ.state = 'solved';
+    PZ.busy = true;
+    G.status = 'over';
+    selected = null;
+    if (PZ.kind === 'puzzle') {
+      if (!PZ.failed && !PZ.shown) pzRate(true);
+      if (PZ.rush) { PZ.rush.score++; sound('solve'); }
+    } else if (PZ.kind === 'lesson') {
+      if (!learn.done.includes(PZ.lid)) { learn.done.push(PZ.lid); saveJ(LEARN_KEY, learn); }
+      if (learn.done.length === LESSONS.length) setTimeout(() => unlock('scholar'), 900);
+    }
+    sound('solve'); haptic('heavy');
+    const last = G.moves[G.moves.length - 1];
+    if (last && motionOn()) { burst(last.to, clsColor('great'), 22, 1.3); shock(last.to, clsColor('great')); }
+    if (motionOn() && !PZ.rush) setTimeout(confetti, 250);
+    renderAll(true); pzRender();
+    if (PZ.rush) { const cur = PZ; setTimeout(() => { if (PZ === cur) rushNext(); }, 700); }
+  }
+
+  function pzRate(win) {
+    const k = pzStats.games < 20 ? 60 : 28;
+    const exp = 1 / (1 + Math.pow(10, ((PZ.rating || 1200) - pzStats.rating) / 400));
+    const delta = Math.round(k * ((win ? 1 : 0) - exp));
+    if (PZ.rush) return;
+    pzStats.rating = Math.max(400, pzStats.rating + delta);
+    pzStats.games++;
+    if (win) { pzStats.solved++; pzStats.streak++; pzStats.best = Math.max(pzStats.best, pzStats.streak); if (pzStats.solved >= 10) setTimeout(() => unlock('puzzle10'), 900); if (pzStats.rating >= 1500) setTimeout(() => unlock('puzzle1500'), 1200); }
+    else { pzStats.failed++; pzStats.streak = 0; }
+    if (!pzStats.done.includes(PZ.id)) { pzStats.done.push(PZ.id); if (pzStats.done.length > 4000) pzStats.done.splice(0, 1000); }
+    PZ.delta = delta;
+    saveJ(PZ_KEY, pzStats);
+  }
+
+  function pzCoach() {
+    const side = G.human === 'w' ? 'White' : 'Black';
+    let title, text, cls = null, best = '';
+    if (PZ.kind === 'lesson') {
+      title = `<span class="pz-chip">${esc(PZ.ch)}</span> ${esc(PZ.title)}`;
+      text = esc(PZ.text);
+      if (PZ.state === 'solved') { cls = 'great'; title = 'Lesson complete!'; text = esc(PZ.ok || 'Well done.'); }
+      else if (PZ.state === 'wrong') { cls = 'miss'; text = `${esc(PZ.msg)}<br><span class="dim">${esc(PZ.text)}</span>`; }
+      else if (PZ.state === 'good') { cls = 'good'; text = esc(PZ.msg || 'Correct! Keep going.'); }
+    } else {
+      const themes = (PZ.themes || '').split(' ').filter((t) => THEME_NAME[t] && t !== 'all').slice(0, 3).map(niceTheme);
+      title = PZ.rush ? `Puzzle Rush <span class="dim">· ${PZ.rush.score} solved</span>` : PZ.daily ? 'Daily puzzle' : `Puzzle <span class="dim">· ${PZ.rating}</span>`;
+      text = PZ.busy && PZ.state === 'play' ? 'Watch the opponent’s move…' : `Find the best move for <b>${side}</b>.`;
+      if (PZ.state === 'good') { cls = 'good'; text = 'Best move! Keep going.'; }
+      else if (PZ.state === 'wrong') { cls = 'miss'; text = esc(PZ.msg); }
+      else if (PZ.state === 'solved') {
+        cls = 'great'; title = PZ.failed || PZ.shown ? 'Solved (with help)' : 'Solved!';
+        text = PZ.delta != null && !PZ.rush ? `Rating ${Math.round(pzStats.rating)} <b class="${PZ.delta >= 0 ? 'pz-up' : 'pz-down'}">${PZ.delta >= 0 ? '+' : ''}${PZ.delta}</b>` : 'Nice.';
+      }
+      if (themes.length && !PZ.rush) best = themes.map((t) => `<span class="pz-chip">${esc(t)}</span>`).join(' ');
+    }
+    setCoach(cls, title, text, best, 'img/bots/coach.svg');
+  }
+
+  function pzRender() {
+    const bar = $('#pzBar');
+    if (!bar) return;
+    bar.hidden = !PZ;
+    if (!PZ) return;
+    const done = PZ.state === 'solved';
+    $('#pzHint').hidden = done || !!PZ.rush;
+    $('#pzShow').hidden = done || !!PZ.rush || PZ.kind === 'lesson' && !PZ.sol;
+    $('#pzRetry').hidden = !!PZ.rush;
+    $('#pzNext').hidden = !!PZ.rush && !done;
+    const nl = PZ.kind === 'lesson' ? LESSONS.findIndex((l) => l.id === PZ.lid) + 1 : -1;
+    $('#pzNextLabel').textContent = PZ.kind === 'lesson' ? (nl < LESSONS.length ? 'Next lesson' : 'Finish') : done ? 'Next puzzle' : 'Skip';
+    let meta = '';
+    if (PZ.kind === 'lesson') meta = `Lesson ${nl} of ${LESSONS.length}`;
+    else if (PZ.rush) meta = `<b id="rushClock">${fmtRush()}</b> · ${'✕'.repeat(PZ.rush.strikes)}${'○'.repeat(3 - PZ.rush.strikes)}`;
+    else meta = `Your rating <b>${Math.round(pzStats.rating)}</b> · streak ${pzStats.streak}`;
+    $('#pzMeta').innerHTML = meta;
+    $('#pzBadge').textContent = PZ.kind === 'lesson' ? 'Learn' : PZ.rush ? 'Rush' : 'Puzzle';
+  }
+
+  function pzHint() {
+    if (!PZ || PZ.state === 'solved') return;
+    PZ.hints++;
+    if (PZ.kind === 'puzzle' && !PZ.failed) { pzRate(false); PZ.failed = true; }
+    let from = -1;
+    if (PZ.sol && PZ.i < PZ.sol.length) from = sqIdx(PZ.sol[PZ.i].slice(0, 2));
+    else if (G.variant === 'normal' && PZ.goal) {
+      for (const mv of G.chess.moves({ verbose: true })) {
+        const c = new window.Chess(G.chess.fen()); c.move(mv);
+        if (PZ.goal === 'mate' ? c.isCheckmate() : c.inCheck()) { from = sqIdx(mv.from); break; }
+      }
+    } else if (PZ.goal === 'king' || PZ.goal === 'promote') {
+      const k = E.findKing(G.board, other(G.human));
+      for (let sq = 0; sq < 64 && from < 0; sq++) {
+        const p = G.board[sq];
+        if (!p || p.color !== G.human) continue;
+        if (PZ.goal === 'king' ? canMove(sq, k) : p.type === 'p') from = sq;
+      }
+    }
+    if (from < 0) { snackbar('Think about which piece can reach the target.'); return; }
+    selected = from;
+    updateSquares();
+    const s = squareEls[from];
+    if (s && motionOn()) { s.classList.remove('check-flash'); void s.offsetWidth; s.classList.add('check-flash'); }
+    snackbar(PZ.kind === 'lesson' ? 'Move the highlighted piece.' : 'Hint: this piece. (Hints count as a miss.)');
+  }
+
+  function pzShow() {
+    if (!PZ || !PZ.sol || PZ.state === 'solved') return;
+    if (PZ.kind === 'puzzle' && !PZ.failed) { pzRate(false); PZ.failed = true; }
+    PZ.shown = true;
+    PZ.busy = true;
+    const cur = PZ;
+    const step = () => {
+      if (PZ !== cur) return;
+      if (PZ.i >= PZ.sol.length) { pzSolved(); return; }
+      const u = PZ.sol[PZ.i];
+      PZ.auto = true;
+      if (!isLive()) G.view = G.positions.length - 1;
+      makeMove(sqIdx(u.slice(0, 2)), sqIdx(u.slice(2, 4)), u[4] || null);
+      PZ.auto = false;
+      PZ.i++;
+      setTimeout(step, 700);
+    };
+    step();
+  }
+
+  function pzRetry() {
+    if (!PZ) return;
+    const o = { ...PZ };
+    ['i', 'failed', 'hints', 'busy', 'auto', 'state', 'used', 'msg', 'delta', 'shown'].forEach((k) => delete o[k]);
+    const keepFail = PZ.failed;
+    startScripted(o);
+    if (PZ.kind === 'puzzle') PZ.failed = keepFail; // a retry does not earn rating back
+  }
+
+  function pzNext() {
+    if (!PZ) return;
+    if (PZ.kind === 'lesson') {
+      const i = LESSONS.findIndex((l) => l.id === PZ.lid) + 1;
+      if (i < LESSONS.length) startLesson(i); else { openPage('learn'); snackbar('Tutorial complete. You are ready!'); }
+      return;
+    }
+    if (PZ.state !== 'solved' && !PZ.failed && !PZ.rush) pzRate(false);
+    startPuzzle();
+  }
+
+  function pickPuzzle(target, theme) {
+    const done = new Set(pzStats.done);
+    const ok = (p) => !done.has(p[0]) && (theme === 'all' || (theme === 'mateIn3' ? /mateIn[345]/.test(p[4]) : p[4].split(' ').includes(theme)));
+    for (const w of [100, 200, 400, 800, 3000]) {
+      const pool = PUZZLES.filter((p) => Math.abs(p[3] - target) <= w && ok(p));
+      if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+    }
+    return PUZZLES[Math.floor(Math.random() * PUZZLES.length)];
+  }
+
+  function startPuzzle(fixed, extra) {
+    loadPuzzles().then(() => {
+      const target = pzStats.rating + (pzStats.diff || 0);
+      const p = fixed || pickPuzzle(target, pzStats.theme || 'all');
+      startScripted({ kind: 'puzzle', id: p[0], fen: p[1], sol: p[2].split(' '), rating: p[3], themes: p[4], autoFirst: true, variant: 'normal', ...(extra || {}) });
+    }).catch(() => snackbar('Could not load the puzzle pack.'));
+  }
+
+  function startDaily() {
+    loadPuzzles().then(() => {
+      const d = new Date();
+      const key = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+      let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const pool = PUZZLES.filter((p) => p[3] >= 1200 && p[3] <= 1900);
+      startPuzzle(pool[h % pool.length], { daily: true });
+    });
+  }
+
+  // --- Puzzle Rush: 3 minutes, 3 strikes, puzzles get harder ---
+  let rushTimer = null;
+  const fmtRush = () => { if (!PZ || !PZ.rush) return ''; const s = Math.max(0, Math.ceil((PZ.rush.end - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  function startRush() {
+    loadPuzzles().then(() => {
+      const rush = { end: Date.now() + 180000, score: 0, strikes: 0, level: 600 };
+      rushNext(rush);
+      clearInterval(rushTimer);
+      rushTimer = setInterval(() => {
+        if (!PZ || !PZ.rush) { clearInterval(rushTimer); return; }
+        const c = $('#rushClock'); if (c) c.textContent = fmtRush();
+        if (Date.now() >= PZ.rush.end) rushEnd();
+      }, 250);
+    });
+  }
+  function rushNext(r) {
+    const rush = r || PZ.rush;
+    if (!r) rush.level += 90;
+    const pool = PUZZLES.filter((p) => Math.abs(p[3] - rush.level) < 120 && p[2].split(' ').length <= 6);
+    const p = pool[Math.floor(Math.random() * pool.length)] || PUZZLES[0];
+    startScripted({ kind: 'puzzle', id: p[0], fen: p[1], sol: p[2].split(' '), rating: p[3], themes: p[4], autoFirst: true, variant: 'normal', rush });
+  }
+  function rushEnd() {
+    clearInterval(rushTimer);
+    if (!PZ || !PZ.rush) return;
+    const score = PZ.rush.score;
+    const best = score > pzStats.rushBest;
+    if (best) { pzStats.rushBest = score; saveJ(PZ_KEY, pzStats); }
+    PZ.rush = null;
+    PZ.state = 'solved'; PZ.busy = true; G.status = 'over';
+    setCoach('great', `Rush over: ${score} solved`, best ? 'New personal best!' : `Best: ${pzStats.rushBest}`, '', 'img/bots/coach.svg');
+    sound(best ? 'streak' : 'end');
+    if (best && motionOn()) confetti();
+    pzRender();
+    $('#pzNextLabel').textContent = 'Puzzles';
+    $('#pzNext').hidden = false;
+    PZ.kind = 'rush-over';
+  }
+
+  function startLesson(i) {
+    const l = LESSONS[i];
+    if (!l) return;
+    startScripted({ kind: 'lesson', lid: l.id, ch: l.ch, title: l.title, text: l.text, ok: l.ok, fen: l.fen, sol: l.sol || null, goal: l.goal || null, tries: l.tries || 0, anyPromo: !!l.anyPromo, autoFirst: !!l.autoFirst, variant: l.variant || 'normal' });
+  }
+
+  $('#pzHint').addEventListener('click', pzHint);
+  $('#pzShow').addEventListener('click', pzShow);
+  $('#pzRetry').addEventListener('click', pzRetry);
+  $('#pzNext').addEventListener('click', () => { if (PZ && PZ.kind === 'rush-over') { openPage('puzzles'); return; } pzNext(); });
+
+  // --- History ---------------------------------------------------------------
+  const encBoard = (b) => b.map((p) => (p ? (p.color === 'w' ? p.type.toUpperCase() : p.type) : '.')).join('');
+  function saveHistory(winner) {
+    if (!G || G.mode === 'puzzle' || G.moves.length < 2) return;
+    const res = !winner ? 'draw' : G.mode === 'local' ? winner : winner === G.human ? 'win' : 'loss';
+    const opp = G.mode === 'bot' ? G.bot.name : G.mode === 'online' ? (ON ? ON.oppName : 'Friend') : 'Pass & Play';
+    const e = {
+      t: Date.now(), v: G.variant, mode: G.mode, opp, human: G.human, res, reason: (G.over && G.over.reason) || '',
+      level: G.mode === 'bot' ? G.level : null,
+      sans: G.moves.map((m) => m.sanRaw || ((m.san.fig ? m.san.fig.toUpperCase() : '') + m.san.text)),
+      cls: G.moves.map((m) => (m.review && m.review.cls) || ''),
+      pos: G.positions.slice(0, 400).map(encBoard),
+      pgn: G.chess ? G.chess.pgn() : null,
+    };
+    history.unshift(e);
+    if (history.length > 40) history.length = 40;
+    saveJ(HIST_KEY, history);
+  }
+
+  let HV = null; // history viewer { g, i, timer }
+  function renderHistory() {
+    const list = $('#histList');
+    const w = history.filter((g) => g.res === 'win').length, l = history.filter((g) => g.res === 'loss').length, d = history.filter((g) => g.res === 'draw').length;
+    $('#histStats').innerHTML = [['Games', history.length], ['Won', w], ['Lost', l], ['Drawn', d], ['Win rate', history.length ? Math.round((w / Math.max(1, w + l + d)) * 100) + '%' : '–']]
+      .map(([k, v]) => `<div class="st"><b>${v}</b><small>${k}</small></div>`).join('');
+    if (!history.length) { list.innerHTML = '<div class="empty-note">No games yet. Finished games show up here so you can replay them move by move.</div>'; return; }
+    list.innerHTML = history.map((g, i) => {
+      const lbl = g.res === 'win' ? 'Won' : g.res === 'loss' ? 'Lost' : g.res === 'draw' ? 'Draw' : (g.res === 'w' ? 'White won' : 'Black won');
+      const dt = new Date(g.t);
+      return `<button class="hist-item rip" data-i="${i}"><span class="hi-res r-${g.res}">${lbl}</span><span class="hi-text"><b>${esc(g.opp)}${g.level ? ` <span class="dim">· lvl ${g.level}</span>` : ''}</b><small>${g.v === 'normal' ? 'Normal' : 'Illegal'} · ${g.sans.length} moves · ${esc(g.reason)} · ${dt.toLocaleDateString()} ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></span><svg class="ic"><use href="#i-next"/></svg></button>`;
+    }).join('');
+  }
+  function openViewer(i) {
+    const g = history[i];
+    if (!g) return;
+    HV = { g, i: g.pos.length - 1, idx: i, timer: null };
+    $('#histViewer').hidden = false;
+    $('#histListWrap').hidden = true;
+    $('#hvTitle').textContent = `${g.opp} · ${g.v === 'normal' ? 'Normal' : 'Illegal'} chess`;
+    $('#hvPgn').hidden = !g.pgn;
+    const flip = g.mode !== 'local' && g.human === 'b';
+    $('#hvBoard').classList.toggle('flip', flip);
+    $('#hvMoves').innerHTML = g.sans.map((s, k) => `${k % 2 === 0 ? `<span class="hv-n">${k / 2 + 1}.</span>` : ''}<button class="hv-m" data-k="${k + 1}">${esc(s)}</button>`).join(' ');
+    hvShow();
+  }
+  function hvShow() {
+    const g = HV.g, b = g.pos[HV.i] || '';
+    const flip = $('#hvBoard').classList.contains('flip');
+    let html = '';
+    for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) {
+      const rr = flip ? 7 - r : r, ff = flip ? 7 - f : f;
+      const sq = rr * 8 + ff, ch = b[sq];
+      const dark = (rr + ff) % 2 === 0;
+      const prev = HV.i > 0 ? g.pos[HV.i - 1][sq] : ch;
+      const hl = HV.i > 0 && prev !== ch;
+      html += `<div class="hv-sq${dark ? ' dark' : ''}${hl ? ' hl' : ''}">${ch && ch !== '.' ? pc(ch === ch.toUpperCase() ? 'w' : 'b', ch.toLowerCase()) : ''}</div>`;
+    }
+    $('#hvBoard').innerHTML = html;
+    $('#hvPos').textContent = HV.i === 0 ? 'Start' : `Move ${HV.i} / ${g.pos.length - 1}`;
+    $('#hvRange').max = g.pos.length - 1;
+    $('#hvRange').value = HV.i;
+    $$('#hvMoves .hv-m').forEach((m) => m.classList.toggle('on', Number(m.dataset.k) === HV.i));
+    const on = $('#hvMoves .hv-m.on');
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  function hvGo(i) { if (!HV) return; HV.i = Math.max(0, Math.min(HV.g.pos.length - 1, i)); hvShow(); }
+  function hvPlay() {
+    if (!HV) return;
+    if (HV.timer) { clearInterval(HV.timer); HV.timer = null; $('#hvPlay use').setAttribute('href', '#i-play'); return; }
+    if (HV.i >= HV.g.pos.length - 1) HV.i = 0;
+    $('#hvPlay use').setAttribute('href', '#i-flag');
+    HV.timer = setInterval(() => { if (!HV || HV.i >= HV.g.pos.length - 1) { hvPlay(); return; } hvGo(HV.i + 1); sound('move'); }, 750);
+  }
+  function closeViewer() { if (HV && HV.timer) clearInterval(HV.timer); HV = null; $('#histViewer').hidden = true; $('#histListWrap').hidden = false; renderHistory(); }
+  $('#histList').addEventListener('click', (e) => { const b = e.target.closest('.hist-item'); if (b) openViewer(Number(b.dataset.i)); });
+  $('#hvBack').addEventListener('click', closeViewer);
+  $('#hvFirst').addEventListener('click', () => hvGo(0));
+  $('#hvPrev').addEventListener('click', () => hvGo(HV.i - 1));
+  $('#hvNext').addEventListener('click', () => hvGo(HV.i + 1));
+  $('#hvLast').addEventListener('click', () => hvGo(1e9));
+  $('#hvPlay').addEventListener('click', hvPlay);
+  $('#hvRange').addEventListener('input', (e) => hvGo(Number(e.target.value)));
+  $('#hvMoves').addEventListener('click', (e) => { const m = e.target.closest('.hv-m'); if (m) hvGo(Number(m.dataset.k)); });
+  $('#hvPgn').addEventListener('click', () => {
+    const t = HV && HV.g.pgn;
+    if (!t) return;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => snackbar('PGN copied. Paste it into lichess or any chess app.'), () => snackbar('Could not copy.'));
+  });
+  $('#hvCopy').addEventListener('click', () => {
+    if (!HV) return;
+    const t = HV.g.sans.map((s, k) => (k % 2 === 0 ? `${k / 2 + 1}. ` : '') + s).join(' ');
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => snackbar('Moves copied.'), () => snackbar('Could not copy.'));
+  });
+  $('#hvDelete').addEventListener('click', () => { if (!HV) return; history.splice(HV.idx, 1); saveJ(HIST_KEY, history); closeViewer(); snackbar('Game deleted.'); });
+  $('#histClear').addEventListener('click', () => { if (!history.length) return; if (!$('#histClear').classList.contains('armed')) { $('#histClear').classList.add('armed'); $('#histClearLabel').textContent = 'Tap again to clear'; setTimeout(() => { $('#histClear').classList.remove('armed'); $('#histClearLabel').textContent = 'Clear history'; }, 2500); return; } history = []; saveJ(HIST_KEY, history); renderHistory(); });
+
+  // --- Pages -------------------------------------------------------------------
+  function renderPuzzlesPage() {
+    $('#pzRating').textContent = Math.round(pzStats.rating);
+    const acc = pzStats.games ? Math.round((pzStats.solved / pzStats.games) * 100) + '%' : '–';
+    $('#pzStatGrid').innerHTML = [['Solved', pzStats.solved], ['Streak', pzStats.streak], ['Best streak', pzStats.best], ['Accuracy', acc], ['Rush best', pzStats.rushBest]]
+      .map(([k, v]) => `<div class="st"><b>${v}</b><small>${k}</small></div>`).join('');
+    $('#pzThemes').innerHTML = THEMES.map(([id, n]) => `<button class="chip rip${(pzStats.theme || 'all') === id ? ' on' : ''}" data-val="${id}">${n}</button>`).join('');
+    $$('#pzDiff button').forEach((b) => b.classList.toggle('on', Number(b.dataset.val) === (pzStats.diff || 0)));
+    $('#pzCount').textContent = PUZZLES ? PUZZLES.length.toLocaleString() : '10,000+';
+  }
+  function renderLearnPage() {
+    const done = new Set(learn.done);
+    $('#learnProg').style.setProperty('--p', (done.size / LESSONS.length * 100).toFixed(1) + '%');
+    $('#learnProgText').textContent = `${done.size} of ${LESSONS.length} lessons done`;
+    let html = '', ch = '';
+    LESSONS.forEach((l, i) => {
+      if (l.ch !== ch) { if (ch) html += '</div>'; ch = l.ch; html += `<div class="set-title learn-ch">${esc(ch)}</div><div class="learn-grid">`; }
+      const c = l.variant === 'illegal' ? 'b' : 'w';
+      html += `<button class="lesson rip${done.has(l.id) ? ' done' : ''}${l.variant === 'illegal' ? ' ill' : ''}" data-i="${i}"><span class="ls-ic">${pc(c, l.icon.toLowerCase())}</span><span class="ls-t"><b>${esc(l.title)}</b><small>${done.has(l.id) ? 'Done' : 'Lesson ' + (i + 1)}</small></span>${done.has(l.id) ? `<span class="ls-ok">${icon('check')}</span>` : ''}</button>`;
+    });
+    $('#learnList').innerHTML = html + '</div>';
+  }
+  function openPage(k) {
+    if (k === 'puzzles') { renderPuzzlesPage(); loadPuzzles().then(renderPuzzlesPage, () => {}); }
+    if (k === 'learn') renderLearnPage();
+    if (k === 'history') closeViewer();
+    openDialog($('#' + k + 'Dlg'));
+    setTimeout(() => window.LiquidGlass && LiquidGlass.refresh(), 60);
+  }
+  $('#pzThemes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; pzStats.theme = b.dataset.val; saveJ(PZ_KEY, pzStats); renderPuzzlesPage(); });
+  $('#pzDiff').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; pzStats.diff = Number(b.dataset.val); saveJ(PZ_KEY, pzStats); renderPuzzlesPage(); });
+  $('#pzStart').addEventListener('click', () => startPuzzle());
+  $('#pzDaily').addEventListener('click', startDaily);
+  $('#pzRush').addEventListener('click', startRush);
+  $('#learnList').addEventListener('click', (e) => { const b = e.target.closest('.lesson'); if (b) startLesson(Number(b.dataset.i)); });
+  $('#learnGo').addEventListener('click', () => { const done = new Set(learn.done); const i = LESSONS.findIndex((l) => !done.has(l.id)); startLesson(i < 0 ? 0 : i); });
+  for (const k of ['puzzles', 'learn', 'history']) $(`#${k}Close`).addEventListener('click', () => { closeDialog($(`#${k}Dlg`)); setTimeout(updateNav, 220); });
+
+  // --- Sound packs ---------------------------------------------------------------
+  function syncPackUI() { $$('#optPack button').forEach((b) => b.classList.toggle('on', b.dataset.val === settings.pack)); }
+  $('#optPack').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    settings.pack = b.dataset.val;
+    saveSettings();
+    syncPackUI();
+    const was = settings.sound; settings.sound = true;
+    sound('move'); setTimeout(() => sound('capture'), 260); setTimeout(() => sound('check'), 560);
+    settings.sound = was;
+  });
+  syncPackUI();
+
   applyPieceSet();
   resize();
   syncSettingsUI();
@@ -2837,9 +3423,12 @@
     choose: (v) => chooseVariant(v),
     undo,
     logLayout,
+    puzzle: (i) => startPuzzle(i),
+    lesson: (i) => startLesson(i),
+    get pz() { return PZ; },
     back() {
       if (promoPending) { cancelPromo(); return true; }
-      for (const id of ['#themeDlg', '#creditsDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
+      for (const id of ['#themeDlg', '#creditsDlg', '#puzzlesDlg', '#learnDlg', '#historyDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
       if (selected !== null) { selected = null; updateSquares(); return true; }
       if (!isLive()) { setView(G.positions.length - 1); return true; }
       if (homeOpen()) return false;
