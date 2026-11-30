@@ -151,9 +151,54 @@
   ];
   const NICE = ['Good luck! 🍀', 'Nice move! 👏', 'Oops 😅', 'Well played', 'GG 🤝', 'Thanks!'];
 
+  // Level "normal": friendly banter. Level "strong": savage (still no swearing).
+  const MILD = {
+    start: ['Good luck, have fun!', "Let's have a nice game.", 'May the best player win!'],
+    youBlunder: ['Oops! Want to look at that again?', 'Hmm, I think that was a mistake.', 'Careful there!'],
+    youMiss: ['You had something better there.', 'Ooh, so close to a great move.'],
+    youGreat: ['Wow, nice move!', 'Okay, that was good.', 'Impressive!'],
+    botCaptures: ['I will take that, thank you.', 'Got one!'],
+    botTakesQueen: ['Sorry about your queen!', 'Your queen is mine now.'],
+    youCapture: ['Hey, I needed that!', 'Nice capture.'],
+    botCheck: ['Check! Watch your king.', 'Check!'],
+    friendlyFire: ['Did you just eat your own piece?', 'Friendly fire! Bold choice.'],
+    slow: ['Take your time!', 'Thinking hard, huh?'],
+    undo: ['Sure, take it back.', 'Second chances are nice.'],
+    winning: ['Things are looking good for me.', 'I like my position.'],
+    losing: ['Uh oh, you are playing well.', 'I am in trouble here.'],
+    botWins: ['Good game! Rematch?', 'That was fun. Play again?'],
+    botLoses: ['Well played, you earned it!', 'You got me. Good game!'],
+    draw: ['A draw. Good game!', 'Evenly matched!'],
+  };
+  const SAVAGE = {
+    start: ['I have already written your loss in my diary.', 'Uninstall now and save yourself the pain.', 'I warmed up against a toaster. It played better than you will.'],
+    youBlunder: ['That move should be illegal. Oh wait.', 'My cat walked on the board and found a better move.', 'Congratulations, you invented a new way to lose.', 'Are you playing for me now? Thanks, teammate.', 'Screenshot that. Frame it. Worst move of the year.'],
+    youMiss: ['The winning move was RIGHT there. Glasses exist.', 'You walked past a win like it owed you money.', 'Even the pieces looked disappointed.'],
+    youGreat: ['Okay, who is helping you?', 'Lucky. Do it again, I dare you.', 'A broken clock is right twice a day.'],
+    botCaptures: ['Mine now. Cry about it.', 'Yoink. Say goodbye.', 'Another one for my collection.'],
+    botTakesQueen: ['Your queen just left the chat.', 'No queen, no hope, no chance.', 'RIP queen. Gone too soon. Because of you.'],
+    youCapture: ['Enjoy it. That was your last good moment.', 'I let you have that. Out of pity.'],
+    botCheck: ['Check. Your king is sweating.', 'Knock knock. It is checkmate soon.'],
+    friendlyFire: ['You are destroying yourself faster than I can.', 'Traitor! Even your pieces fear you now.'],
+    slow: ['Are you asleep or just lost?', 'I could have played 1000 games by now.', 'Tick tock. My battery is not infinite.'],
+    undo: ['Undo button addict.', 'Taking it back will not save you.', 'You can undo moves, not your skill level.'],
+    winning: ['This is not a game anymore, it is a lesson.', 'Should I play with my eyes closed to be fair?'],
+    losing: ['I am letting you win. For content.', 'This is fine. Totally fine.'],
+    botWins: ['Too easy. Next victim please.', 'Get rekt. Rematch if you enjoy pain.', 'That was a crime scene.'],
+    botLoses: ['Lag. Definitely lag.', 'I demand a rematch. Right now.', 'You cheated. I can not prove it, but you cheated.'],
+    draw: ['A draw is just a loss you were lucky to escape.', 'You survived. Barely.'],
+  };
+
   const recent = [];
-  function line(bot, ev) {
-    const pool = [...(ANY[ev] || []), ...((BOT[bot] && BOT[bot][ev]) || []), ...((BOT[bot] && BOT[bot][ev]) || [])];
+  /** level: 'normal' (friendly) | 'middle' (cheeky, default) | 'strong' (savage). */
+  function line(bot, ev, level) {
+    level = level || 'middle';
+    const own = (BOT[bot] && BOT[bot][ev]) || [];
+    let pool;
+    if (level === 'normal') pool = [...(MILD[ev] || [])];
+    else if (level === 'strong') pool = [...(SAVAGE[ev] || []), ...(SAVAGE[ev] || []), ...(ANY[ev] || []), ...own];
+    else pool = [...(ANY[ev] || []), ...own, ...own];
+    if (!pool.length) pool = [...(ANY[ev] || []), ...own];
     if (!pool.length) return null;
     const fresh = pool.filter((l) => !recent.includes(l));
     const pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
@@ -162,5 +207,31 @@
     return pick;
   }
 
-  window.Trash = { line, TAUNTS, NICE };
+  // --- Voices: every bot speaks with its own pitch / speed (Android text-to-speech or the browser's) ---
+  const VOICE = {
+    chaos: { pitch: 1.55, rate: 1.18 }, pawnzilla: { pitch: 0.55, rate: 0.88 }, fiona: { pitch: 1.3, rate: 1.05 },
+    queenbee: { pitch: 1.25, rate: 0.95 }, assassin: { pitch: 0.62, rate: 0.82 }, stockfish: { pitch: 0.8, rate: 1.08 },
+    coach: { pitch: 1.0, rate: 1.0 }, me: { pitch: 1.05, rate: 1.05 }, opp: { pitch: 0.9, rate: 1.05 },
+  };
+  const clean = (t) => String(t).replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\bGG\b/g, 'good game').replace(/\bLOL\b/g, 'lol').trim();
+  function say(text, who) {
+    const v = VOICE[who] || VOICE.opp;
+    const t = clean(text);
+    if (!t) return;
+    try {
+      if (window.AndroidBridge && window.AndroidBridge.speak) { window.AndroidBridge.speak(t, v.pitch, v.rate); return; }
+    } catch (_) { /* fall through */ }
+    try {
+      if (!window.speechSynthesis) return;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.pitch = Math.min(2, v.pitch); u.rate = v.rate; u.lang = 'en-US';
+      const en = speechSynthesis.getVoices().filter((x) => /^en/i.test(x.lang));
+      if (en.length) u.voice = en[(who || '').length % en.length];
+      speechSynthesis.speak(u);
+    } catch (_) { /* no speech on this device */ }
+  }
+  function hush() { try { if (window.AndroidBridge && AndroidBridge.hush) AndroidBridge.hush(); else if (window.speechSynthesis) speechSynthesis.cancel(); } catch (_) { /* ignore */ } }
+
+  window.Trash = { line, say, hush, TAUNTS, NICE };
 })();

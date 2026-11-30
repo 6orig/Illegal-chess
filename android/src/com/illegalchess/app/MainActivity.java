@@ -26,6 +26,11 @@ import java.io.InputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
+import android.speech.tts.TextToSpeech;
+import android.view.HapticFeedbackConstants;
+import java.util.Locale;
 
 /** Hosts the Illegal Chess web app (bundled in assets/www) in a full-screen WebView. */
 public class MainActivity extends Activity {
@@ -34,6 +39,11 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String START_URL = "https://" + HOST + "/index.html";
     private WebView web;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
+    private String pendingIcon = null;
+    private static final String[] ICONS = { "green", "blue", "violet", "pink", "orange", "black" };
+    private static final String[] ALIASES = { "IconGreen", "IconBlue", "IconViolet", "IconPink", "IconOrange", "IconBlack" };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -165,7 +175,7 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     try {
                         android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        cm.setPrimaryClip(android.content.ClipData.newPlainText("Illegal Chess", text));
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("illChess", text));
                     } catch (Exception e) { Log.w("IC", "copy failed", e); }
                 }
             });
@@ -183,6 +193,60 @@ public class MainActivity extends Activity {
                     } catch (Exception e) { Log.w("IC", "share failed", e); }
                 }
             });
+        }
+
+        /** Bots speak their trash talk; every bot has its own pitch and speed. */
+        @JavascriptInterface
+        public void speak(final String text, final float pitch, final float rate) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (tts == null) {
+                            tts = new TextToSpeech(MainActivity.this, new TextToSpeech.OnInitListener() {
+                                @Override public void onInit(int status) {
+                                    ttsReady = status == TextToSpeech.SUCCESS;
+                                    if (ttsReady) { try { tts.setLanguage(Locale.US); } catch (Exception ignored) { } say(text, pitch, rate); }
+                                }
+                            });
+                        } else if (ttsReady) say(text, pitch, rate);
+                    } catch (Exception e) { Log.w(TAG, "tts failed", e); }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void hush() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { try { if (tts != null && ttsReady) tts.stop(); } catch (Exception ignored) { } }
+            });
+        }
+
+        /** A short buzz: tick (taps), move, capture, confirm, heavy (game over, trophies). */
+        @JavascriptInterface
+        public void haptic(final String kind) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    int c;
+                    if ("heavy".equals(kind)) c = HapticFeedbackConstants.LONG_PRESS;
+                    else if ("capture".equals(kind)) c = HapticFeedbackConstants.VIRTUAL_KEY;
+                    else if ("confirm".equals(kind)) c = Build.VERSION.SDK_INT >= 23 ? HapticFeedbackConstants.CONTEXT_CLICK : HapticFeedbackConstants.VIRTUAL_KEY;
+                    else if ("move".equals(kind)) c = HapticFeedbackConstants.KEYBOARD_TAP;
+                    else c = HapticFeedbackConstants.CLOCK_TICK;
+                    try { web.performHapticFeedback(c, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING); } catch (Exception ignored) { }
+                }
+            });
+        }
+
+        /** Home-screen icon colour. Applied when the app goes to the background, so the launcher does not close the app. */
+        @JavascriptInterface
+        public void setIcon(String id) {
+            for (String c : ICONS) if (c.equals(id)) { pendingIcon = id; break; }
+            getSharedPreferences("ic", MODE_PRIVATE).edit().putString("pendingIcon", pendingIcon).apply();
+        }
+
+        @JavascriptInterface
+        public String getVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "2.0"; }
         }
 
         @JavascriptInterface
@@ -297,6 +361,37 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    private void say(String text, float pitch, float rate) {
+        try {
+            tts.setPitch(Math.max(0.3f, Math.min(2.5f, pitch)));
+            tts.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
+            if (Build.VERSION.SDK_INT >= 21) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ic");
+        } catch (Exception e) { Log.w(TAG, "say failed", e); }
+    }
+
+    private void applyIcon() {
+        String id = pendingIcon;
+        if (id == null) id = getSharedPreferences("ic", MODE_PRIVATE).getString("pendingIcon", null);
+        if (id == null) return;
+        pendingIcon = null;
+        getSharedPreferences("ic", MODE_PRIVATE).edit().remove("pendingIcon").apply();
+        PackageManager pm = getPackageManager();
+        try {
+            // Enable the new alias first so there is always a launcher entry.
+            for (int i = 0; i < ICONS.length; i++) if (ICONS[i].equals(id))
+                pm.setComponentEnabledSetting(new ComponentName(this, getPackageName() + "." + ALIASES[i]), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            for (int i = 0; i < ICONS.length; i++) if (!ICONS[i].equals(id))
+                pm.setComponentEnabledSetting(new ComponentName(this, getPackageName() + "." + ALIASES[i]), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            Log.i(TAG, "IC-ICON " + id);
+        } catch (Exception e) { Log.w(TAG, "icon switch failed", e); }
+    }
+
+    @Override
+    protected void onStop() {
+        applyIcon();
+        super.onStop();
+    }
+
     protected void onResume() {
         super.onResume();
         web.onResume();
@@ -304,6 +399,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (tts != null) { try { tts.shutdown(); } catch (Exception ignored) { } }
         if (web != null) {
             web.destroy();
         }

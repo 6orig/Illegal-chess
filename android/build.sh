@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Illegal Chess APK using only the Android SDK command-line tools
+# Builds the illChess APK using only the Android SDK command-line tools
 # (no Gradle). Needs: ANDROID_HOME (or ANDROID_SDK_ROOT) with build-tools and a platform, plus a JDK.
 #
 # Usage: android/build.sh [version_code] [version_name]
@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AND="$ROOT/android"
 OUT="$AND/out"
 VERSION_CODE="${1:-1}"
-VERSION_NAME="${2:-1.0.$VERSION_CODE}"
+VERSION_NAME="${2:-2.0}"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -n "$SDK" ] || { echo "ANDROID_HOME is not set" >&2; exit 1; }
 

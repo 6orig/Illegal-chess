@@ -36,9 +36,9 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const motionOn = () => !T || T.motion;
   // Fewer particles on weak hardware (low-end phones, software-rendered emulators).
-  const LITE = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
-  const FX = LITE ? 0.45 : 1;
-  document.documentElement.classList.toggle('lite', LITE);
+  // Graphics: Budget (static, no blur) / Balanced / Ultra, or Auto (Budget on weak hardware). Set by theme.js.
+  let LITE = document.documentElement.classList.contains('lite');
+  let FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.4 : 1;
   const clsColor = (k) => (T && T.classColor(k)) || E.CLASSES[k].color;
   const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -49,7 +49,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, name: '',
+    variant: 'illegal', nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -65,6 +65,8 @@
   if (!N.BOTS.some((b) => b.id === settings.nbot)) settings.nbot = DEFAULTS.nbot;
   if (settings.variant !== 'normal') settings.variant = 'illegal';
   if (!['bot', 'streak', 'online', 'local'].includes(settings.mode)) settings.mode = 'bot';
+  if (!['off', 'normal', 'middle', 'strong'].includes(settings.trashLevel)) settings.trashLevel = settings.trash === false ? 'off' : 'middle';
+  settings.trash = settings.trashLevel !== 'off';
   if (!PIECE_SETS.some((s) => s.id === settings.set)) settings.set = DEFAULTS.set;
   const saveSettings = () => { try { localStorage.setItem('illegalchess-settings', JSON.stringify(settings)); } catch (_) { /* ignore */ } };
   // Online games use the host's house rules on both devices.
@@ -117,6 +119,7 @@
   let newMoveIdx = -1; // move list entry to animate in
   let tagPopIdx = -1;  // coach tag to pop in
   let ON = null;              // online session (room + opponent)
+  let QM = null;              // quick-match search in progress
   let applyingRemote = false; // true while applying the opponent's move
   let trashAt = 0;
   let chatAt = 0;
@@ -475,6 +478,7 @@
     newMoveIdx = G.moves.length - 1;
 
     sound(captured ? 'capture' : 'move');
+    haptic(captured ? 'capture' : 'move');
     coachTyping(true);
 
     if (kingCapture) {
@@ -635,6 +639,7 @@
   }
 
   function renderAll(anim) {
+    if (typeof resize === 'function' && boardEl) resize();
     renderPieces(anim);
     updateSquares();
     renderArrows();
@@ -1491,7 +1496,7 @@
     clearTimeout(el._closeT);
     el._closeT = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); }, 210);
   }
-  $$('.scrim').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s) closeDialog(s); }));
+  $$('.scrim').forEach((s) => s.addEventListener('click', (e) => { if (e.target === s) { closeDialog(s); setTimeout(() => typeof updateNav === 'function' && updateNav(), 230); } }));
 
   function reviewSummary() {
     const counts = { w: {}, b: {} };
@@ -1696,6 +1701,7 @@
   // ---------------------------------------------------------------------------
   function afterPush(m) {
     const i = G.moves.length - 1;
+    if (m.friendly && (G.mode === 'local' || m.color === G.human)) setTimeout(() => unlock('traitor'), 900);
     G.lastMoveAt = performance.now();
     G.slowTaunted = false;
     G.flagWait = 0;
@@ -1723,6 +1729,7 @@
     if (!r) return;
     m._reacted = true;
     if (m.color === G.human) {
+      if (r.cls === 'brilliant') unlock('brilliant');
       if (m.friendly) return; // already roasted for friendly fire
       if (r.cls === 'blunder' && Math.random() < 0.9) trash('youBlunder', true);
       else if (r.cls === 'miss' && Math.random() < 0.55) trash('youMiss');
@@ -1743,6 +1750,8 @@
 
   function onGameOver(winner) {
     G.endQuote = null;
+    try { trackGameOver(winner); } catch (e) { console.error(e); }
+    haptic('heavy');
     if (G.streak) {
       const st = streakOf(G.variant);
       if (winner === G.human) { st.cur += 1; st.best = Math.max(st.best, st.cur); G.streakResult = 'win'; }
@@ -1752,8 +1761,8 @@
     }
     if (G.mode === 'bot' && settings.trash) {
       const ev = !winner ? 'draw' : winner === G.human ? 'botLoses' : 'botWins';
-      G.endQuote = Trash.line(G.bot.id, ev);
-      setTimeout(() => showTalk(G.endQuote, G.botColor), 350);
+      G.endQuote = Trash.line(G.bot.id, ev, settings.trashLevel);
+      setTimeout(() => showTalk(G.endQuote, G.botColor, false, G.bot.id), 350);
     }
   }
 
@@ -1761,27 +1770,30 @@
   function trash(ev, force) {
     if (!settings.trash || !G || G.mode !== 'bot' || G.status !== 'playing') return;
     const now = Date.now();
-    if (!force && now - trashAt < 7000) return;
+    const lvl = settings.trashLevel;
+    const gap = lvl === 'strong' ? 4000 : lvl === 'normal' ? 11000 : 7000;
+    if (!force && now - trashAt < gap) return;
     if (force && now - trashAt < 600) return;
-    const text = Trash.line(G.bot.id, ev);
+    if (!force && lvl === 'normal' && Math.random() < 0.4) return;
+    const text = Trash.line(G.bot.id, ev, lvl);
     if (!text) return;
     trashAt = now;
-    showTalk(text, G.botColor);
+    showTalk(text, G.botColor, false, G.bot.id);
   }
   function barFor(color) { return $('#barBottom').dataset.color === color ? $('#barBottom') : $('#barTop'); }
-  function showTalk(text, color, mine) {
+  function showTalk(text, color, mine, voice) {
     const bar = barFor(color);
+    if (settings.voice && voice) Trash.say(text, voice);
     const el = $('[data-talk]', bar);
     el.textContent = text;
     el.classList.toggle('mine', !!mine);
-    el.classList.toggle('below', bar.id === 'barTop');
     el.hidden = false;
     el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
     sound('talk');
     clearTimeout(el._t);
     el._t = setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 260); }, Math.min(6000, 2600 + text.length * 45));
   }
-  function hideTalk() { $$('[data-talk]').forEach((el) => { clearTimeout(el._t); el.hidden = true; el.classList.remove('out'); }); }
+  function hideTalk() { try { Trash.hush(); } catch (_) { /* ignore */ } $$('[data-talk]').forEach((el) => { clearTimeout(el._t); el.hidden = true; el.classList.remove('out'); }); }
 
   // --- Prompt (draw offers, rematches) ---
   let promptCb = null;
@@ -1837,7 +1849,7 @@
     room.pingInfo = () => (G && G.mode === 'online' ? G.moves.length : 0);
     room.on('links', (n) => { console.log('IC-NET links ' + n + ' room ' + room.code); renderNet(); });
     room.on('status', (st) => { if (ON && ON.room === room) { ON.status = st; renderNet(); } });
-    room.on('error', (msg) => { if (!ON || ON.room !== room) return; room.leave(); ON = null; netError(msg); syncSettingsUI(); });
+    room.on('error', (msg) => { if (!ON || ON.room !== room) return; if (ON.quick) { ON = null; renderNet(); return; } room.leave(); ON = null; netError(msg); syncSettingsUI(); });
     room.on('start', (info) => { if (ON && ON.room === room) startOnline(info); });
     room.on('peer', (online) => {
       if (!ON || ON.room !== room) return;
@@ -1864,6 +1876,7 @@
     syncSettingsUI();
   }
   function netLeave() {
+    if (QM) { QM.cancel(); QM = null; }
     if (ON) { ON.room.leave(); ON = null; }
     renderChat();
     if ($('#onlineOptions')) { renderNet(); }
@@ -1872,17 +1885,30 @@
 
   function renderNet() {
     const card = $('#roomCard');
-    $('#olStart').hidden = !!ON;
-    card.hidden = !ON;
+    $('#olStart').hidden = !!ON || !!QM;
+    card.hidden = !ON && !QM;
+    card.classList.toggle('searching', !!QM && (!ON || !ON.room.started));
+    if (!ON && QM) {
+      $('#roomLabel').textContent = 'Quick match';
+      $('#roomCode').innerHTML = '<span class="qm-radar"><i></i><i></i><i></i></span>';
+      $('#roomActions').hidden = true;
+      $('#roomStatusText').textContent = QM.links ? 'Searching for a player' : 'Connecting to game servers';
+      $('#roomStatus').classList.remove('live');
+      $('#roomLinks').innerHTML = `${icon('tower')}<span>${QM.links ? 'Online · ' + (settings.variant === 'normal' ? 'Normal chess' : 'Illegal chess') + ' pool' : 'Connecting…'}</span>`;
+      $('#roomLinks').classList.toggle('bad', !QM.links);
+      $('#leaveLabel').textContent = 'Cancel';
+      return;
+    }
     if (!ON) return;
     const r = ON.room, links = r.linkCount(), total = r.links.length;
     const inGame = G && G.mode === 'online' && r.started;
     $('#roomCode').textContent = r.code;
-    $('#roomLabel').textContent = r.role === 'host' ? 'Your room code' : 'Joining room';
+    $('#roomLabel').textContent = ON.quick ? 'Quick match' : r.role === 'host' ? 'Your room code' : 'Joining room';
     $('#roomActions').hidden = r.role !== 'host' || r.started;
     let text;
     if (!links) text = 'Connecting to game servers';
     else if (inGame) text = `Playing ${ON.oppName}`;
+    else if (ON.quick) text = 'Player found! Connecting';
     else if (r.role === 'host') text = 'Waiting for your friend to join';
     else text = ON.status === 'found' ? 'Room found. Joining' : 'Looking for the room';
     $('#roomStatusText').textContent = text;
@@ -1974,7 +2000,7 @@
         snackbar(`${ON.oppName} declined the draw.`);
         return;
       case 'chat':
-        if (typeof m.text === 'string' && G) showTalk(m.text.slice(0, 80), opp);
+        if (typeof m.text === 'string' && G) { showTalk(m.text.slice(0, 80), opp, false, 'opp'); haptic('tick'); }
         return;
       case 'rematch':
         ON.peerWants = true;
@@ -2017,7 +2043,7 @@
     if (now - chatAt < 1200) return;
     chatAt = now;
     ON.room.send('chat', { text: b.textContent });
-    showTalk(b.textContent, G.human, true);
+    showTalk(b.textContent, G.human, true, 'me');
     if (b.classList.contains('taunt')) renderChat();
   });
 
@@ -2027,7 +2053,22 @@
   $('#joinBtn').addEventListener('click', netJoin);
   $('#joinCode').addEventListener('input', (e) => { const v = Net.cleanCode(e.target.value); if (v !== e.target.value) e.target.value = v; });
   $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
+  // Quick match: find a random opponent in the lobby for this variant.
+  function netQuick() {
+    netLeave();
+    netError('');
+    const color = Math.random() < 0.5 ? 'w' : 'b';
+    QM = Net.quick({ variant: settings.variant, time: Number(settings.time) || 300, hostColor: color, rules: { friendly: !!settings.friendly, knightJump: !!settings.knights } }, { name: onlineName() });
+    QM.on('links', () => renderNet());
+    QM.on('room', (room) => { if (!QM) return; bindRoom(room); ON.quick = true; room.on('start', () => { QM = null; }); renderNet(); });
+    QM.on('retry', () => { if (ON && ON.quick && !ON.room.started) ON = null; renderNet(); });
+    syncSettingsUI();
+    renderNet();
+    haptic('confirm');
+  }
+  $('#quickBtn').addEventListener('click', netQuick);
   $('#leaveRoom').addEventListener('click', () => {
+    if (QM) { QM.cancel(); QM = null; }
     const inGame = G && G.mode === 'online' && G.status === 'playing';
     if (inGame) { ON.room.send('resign', {}); endGame(other(G.human), 'by resignation'); }
     netLeave();
@@ -2054,6 +2095,85 @@
   window.addEventListener('beforeunload', () => { if (ON) ON.room.leave(); });
 
   // ---------------------------------------------------------------------------
+  // Haptics (Android) and trophies
+  // ---------------------------------------------------------------------------
+  function haptic(kind) {
+    if (settings.haptics === false) return;
+    try { if (window.AndroidBridge && AndroidBridge.haptic) AndroidBridge.haptic(kind); else if (navigator.vibrate && kind !== 'tick') navigator.vibrate(kind === 'heavy' ? 30 : 12); } catch (_) { /* ignore */ }
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest && e.target.closest('button, .list-item, .swatch, summary');
+    if (b && !b.disabled) haptic('tick');
+  }, { passive: true });
+
+  const STATS_KEY = 'illchess-stats';
+  let stats = {};
+  try { stats = JSON.parse(localStorage.getItem(STATS_KEY) || '{}') || {}; } catch (_) { stats = {}; }
+  stats.t = stats.t || {};
+  const saveStats = () => { try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) { /* ignore */ } };
+  const TROPHIES = [
+    { id: 'first', ic: 'trophy', name: 'First blood', desc: 'Win your first game' },
+    { id: 'five', ic: 'medal', name: 'Bot slayer', desc: 'Win 5 games' },
+    { id: 'twenty', ic: 'crown', name: 'Royalty', desc: 'Win 20 games' },
+    { id: 'streak3', ic: 'streak', name: 'On fire', desc: 'Reach a 3-win streak' },
+    { id: 'streak10', ic: 'streak', name: 'Unstoppable', desc: 'Reach a 10-win streak' },
+    { id: 'fish', ic: 'ai', name: 'Fish fryer', desc: 'Beat Stockfish at level 6 or higher' },
+    { id: 'traitor', ic: 'skull', name: 'Traitor', desc: 'Capture one of your own pieces' },
+    { id: 'peasant', ic: 'chess', name: 'Peasant revolt', desc: 'Capture the king with a pawn' },
+    { id: 'speed', ic: 'bolt', name: 'Speedrun', desc: 'Win in 12 moves or fewer' },
+    { id: 'brilliant', ic: 'sparkle', name: 'Galaxy brain', desc: 'Play a brilliant move' },
+    { id: 'online', ic: 'globe', name: 'Hello world', desc: 'Finish an online game' },
+    { id: 'onlinewin', ic: 'groups', name: 'Global threat', desc: 'Win an online game' },
+    { id: 'roasted', ic: 'mood', name: 'Thick skin', desc: 'Finish a game on Strong trash talk' },
+  ];
+  function unlock(id) {
+    if (stats.t[id]) return;
+    stats.t[id] = Date.now();
+    saveStats();
+    const t = TROPHIES.find((x) => x.id === id);
+    if (!t) return;
+    const el = $('#toast');
+    el.innerHTML = `<span class="toast-ic">${icon(t.ic)}</span><span><small>Trophy unlocked</small><b>${esc(t.name)}</b></span>`;
+    el.hidden = false;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    haptic('heavy');
+    sound('check');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 400); }, 3200);
+  }
+  function trackGameOver(winner) {
+    const mine = G.mode === 'local' ? null : G.human;
+    stats.played = (stats.played || 0) + 1;
+    if (G.mode === 'online') { stats.online = (stats.online || 0) + 1; unlock('online'); }
+    if (mine && winner === mine) {
+      stats.won = (stats.won || 0) + 1;
+      unlock('first');
+      if (stats.won >= 5) unlock('five');
+      if (stats.won >= 20) unlock('twenty');
+      if (G.mode === 'online') unlock('onlinewin');
+      if (G.mode === 'bot' && G.bot.id === 'stockfish' && G.level >= 6) unlock('fish');
+      if (G.moves.filter((m) => m.color === mine).length <= 12) unlock('speed');
+      const last = G.moves[G.moves.length - 1];
+      if (last && last.color === mine && last.piece && last.piece.type === 'p' && last.captured && last.captured.type === 'k') unlock('peasant');
+    } else if (mine && winner) stats.lost = (stats.lost || 0) + 1;
+    else if (!winner) stats.drawn = (stats.drawn || 0) + 1;
+    if (G.mode === 'bot' && settings.trashLevel === 'strong') unlock('roasted');
+    const best = Math.max(streakOf('illegal').best, streakOf('normal').best);
+    if (best >= 3) unlock('streak3');
+    if (best >= 10) unlock('streak10');
+    saveStats();
+  }
+  function renderCredits() {
+    try { if (window.AndroidBridge && AndroidBridge.getVersion) $('#appVersion').textContent = AndroidBridge.getVersion(); } catch (_) { /* ignore */ }
+    const best = Math.max(streakOf('illegal').best, streakOf('normal').best);
+    const cell = (n, l) => `<div class="cs"><b>${n}</b><small>${l}</small></div>`;
+    $('#crStats').innerHTML = cell(stats.played || 0, 'Games') + cell(stats.won || 0, 'Wins') + cell(best, 'Best streak') + cell(stats.online || 0, 'Online');
+    const got = TROPHIES.filter((t) => stats.t[t.id]).length;
+    $('#trophyCount').textContent = `· ${got}/${TROPHIES.length}`;
+    $('#trophyList').innerHTML = TROPHIES.map((t, i) => `<div class="trophy${stats.t[t.id] ? ' got' : ''}" style="--i:${i}"><span class="tr-ic">${icon(t.ic)}</span><span><b>${esc(t.name)}</b><small>${esc(t.desc)}</small></span></div>`).join('');
+  }
+
+  // ---------------------------------------------------------------------------
   // Panel / settings UI
   // ---------------------------------------------------------------------------
   function moveIndicator() {
@@ -2074,6 +2194,8 @@
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('#tab-new').hidden = name !== 'new';
     $('#tab-moves').hidden = name !== 'moves';
+    setTimeout(updateNav, 0);
+    resize();
     if (name === 'new') setTimeout(logLayout, 450);
     $$('.rail-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === 'play'));
     moveIndicator();
@@ -2115,11 +2237,13 @@
     $('#botOptions').hidden = mode !== 'bot';
     $('#streakOptions').hidden = mode !== 'streak';
     $('#onlineOptions').hidden = mode !== 'online';
-    $('#colorOptions').hidden = mode === 'local' || (mode === 'online' && !!ON);
-    $('#timeOptions').hidden = mode === 'online' && !!ON;
+    $('#colorOptions').hidden = mode === 'local' || (mode === 'online' && (!!ON || !!QM));
+    $('#timeOptions').hidden = mode === 'online' && (!!ON || !!QM);
     $('#playDock').hidden = mode === 'online';
     $('#trashRow').hidden = mode === 'local';
-    $('#optTrash').checked = !!settings.trash;
+    $$('#optTrashLvl button').forEach((b) => b.classList.toggle('on', b.dataset.val === settings.trashLevel));
+    $('#optVoice').checked = !!settings.voice;
+    $('.tb-voice').hidden = settings.trashLevel === 'off';
     $('#trashSub').textContent = mode === 'online' ? 'Unlock taunts in the quick chat. Roast your friend.' : 'Your opponent roasts you while you play.';
     if (mode === 'streak') renderStreakCard();
     if (mode === 'online') renderNet();
@@ -2178,7 +2302,14 @@
     onSettingsChanged();
     setTimeout(logLayout, 450);
   });
-  $('#optTrash').addEventListener('change', (e) => { settings.trash = e.target.checked; saveSettings(); renderChat(); if (!settings.trash) hideTalk(); });
+  $('#optTrashLvl').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    settings.trashLevel = b.dataset.val; settings.trash = settings.trashLevel !== 'off';
+    saveSettings(); syncSettingsUI(); renderChat();
+    if (!settings.trash) hideTalk();
+    else if (G && G.mode === 'bot' && G.status === 'playing') { trashAt = 0; trash('start', true); }
+  });
+  $('#optVoice').addEventListener('change', (e) => { settings.voice = e.target.checked; saveSettings(); if (!settings.voice) Trash.hush(); else Trash.say('Voices on', G && G.bot ? G.bot.id : 'coach'); });
   bindSeg('optColor', 'color');
   bindSeg('optTime', 'time', true);
   bindSeg('optBot', 'bot');
@@ -2267,15 +2398,74 @@
     endGame(null, 'by agreement');
   });
 
-  $$('[data-nav]').forEach((n) => n.addEventListener('click', () => {
-    const nav = n.dataset.nav;
+  $$('[data-nav]').forEach((n) => n.addEventListener('click', () => go(n.dataset.nav)));
+  function go(nav) {
     if (nav === 'home') showHome();
-    else if (nav === 'rules') openDialog($('#rules'));
+    else if (nav === 'rules') { closeDialog($('#creditsDlg'), true); openDialog($('#rules')); }
     else if (nav === 'theme') { syncThemeUI(); openDialog($('#themeDlg')); }
-    else showTab(G.status === 'idle' ? 'new' : 'moves');
-  }));
+    else if (nav === 'credits') { renderCredits(); openDialog($('#creditsDlg')); }
+    else if (nav === 'online') goOnline();
+    else {
+      if (homeOpen()) chooseVariant(settings.variant);
+      else showTab(G.status === 'idle' || G.status === 'over' ? 'new' : 'moves');
+    }
+    updateNav();
+  }
+  function goOnline() {
+    if (homeOpen()) chooseVariant(settings.variant);
+    if (G.status === 'playing' && G.mode !== 'online') { showTab('moves'); snackbar('Finish or resign this game first, then go online.'); return; }
+    if (settings.mode !== 'online') { settings.mode = 'online'; saveSettings(); syncSettingsUI(); if (G.status !== 'playing') createGame('idle'); }
+    showTab('new');
+    setTimeout(() => { const el = $('#onlineOptions'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: motionOn() ? 'smooth' : 'auto', block: 'center' }); }, 120);
+  }
+  /** Floating bar: highlight the current section and slide the glass pill under it. */
+  function updateNav() {
+    let cur = 'play';
+    if (!$('#themeDlg').hidden && !$('#themeDlg').classList.contains('closing')) cur = 'theme';
+    else if (!$('#creditsDlg').hidden && !$('#creditsDlg').classList.contains('closing')) cur = 'credits';
+    else if (homeOpen()) cur = 'home';
+    else if (settings.mode === 'online' && (G.mode === 'online' || !$('#tab-new').hidden)) cur = 'online';
+    $$('.nav-btn, .rail-item').forEach((b) => b.classList.toggle('active', b.dataset.nav === cur));
+    const bar = $('.navbar'), btn = bar && $(`.nav-btn[data-nav="${cur}"]`, bar), pill = bar && $('.nav-pill', bar);
+    if (btn && pill && bar.offsetWidth) {
+      const br = bar.getBoundingClientRect(), r = btn.getBoundingClientRect();
+      pill.style.width = r.width + 'px';
+      pill.style.transform = `translateX(${(r.left - br.left).toFixed(1)}px)`;
+      pill.classList.add('on');
+    }
+  }
+  window.addEventListener('resize', () => setTimeout(updateNav, 60));
+  // Liquid glass: the specular highlight follows your finger / pointer.
+  document.addEventListener('pointermove', (e) => {
+    const g = e.target.closest && e.target.closest('.lg');
+    if (!g || LITE) return;
+    const r = g.getBoundingClientRect();
+    g.style.setProperty('--lx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+    g.style.setProperty('--ly', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+  }, { passive: true });
+  document.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest && e.target.closest('.lg');
+    if (!g) return;
+    const r = g.getBoundingClientRect();
+    g.style.setProperty('--lx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+    g.style.setProperty('--ly', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+  }, { passive: true });
+  // Scrolling down shrinks the floating bar (like iOS); scrolling up brings it back.
+  (function navShrink() {
+    let lastY = 0;
+    const onScroll = (y) => {
+      const bar = $('#navbar'); if (!bar) return;
+      const down = y > lastY + 6, up = y < lastY - 6;
+      if (down && y > 80 && !bar.classList.contains('shrink')) { bar.classList.add('shrink'); setTimeout(updateNav, 420); }
+      else if ((up || y < 40) && bar.classList.contains('shrink')) { bar.classList.remove('shrink'); setTimeout(updateNav, 420); }
+      if (down || up) lastY = y;
+    };
+    window.addEventListener('scroll', () => onScroll(window.scrollY), { passive: true });
+  })();
   $('#rulesClose').addEventListener('click', () => closeDialog($('#rules')));
-  $('#themeClose').addEventListener('click', () => closeDialog($('#themeDlg')));
+  $('#themeClose').addEventListener('click', () => { closeDialog($('#themeDlg')); setTimeout(updateNav, 220); });
+  $('#creditsClose').addEventListener('click', () => { closeDialog($('#creditsDlg')); setTimeout(updateNav, 220); });
+  $('#homeOnline').addEventListener('click', () => go('online'));
 
   $('#moves').addEventListener('click', (e) => {
     const mv = e.target.closest('.mv');
@@ -2317,17 +2507,55 @@
     const seed = T.SEEDS.find((s) => s.id === cur);
     $('#seedName').textContent = seed ? '· ' + seed.name : '';
     $$('#optThemeMode button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.mode));
-    $$('#optBoard button').forEach((b) => b.classList.toggle('on', b.dataset.val === T.state.board));
-    $('#optMotion').checked = T.state.motion !== false;
-    $('#optGlass').checked = T.state.glass !== false;
+    $('#optDesign').innerHTML = T.DESIGNS.map((d) => `<button class="design rip d-${d.id}" data-val="${d.id}"><span class="dz-prev"><i></i><i></i><i></i></span><b>${d.name}</b><small>${d.by}</small></button>`).join('');
+    $('#optBoard').innerHTML = T.BOARDS.map((b) => `<button class="board-opt rip" data-val="${b.id}" title="${b.name}"><span class="bo-sq b-${b.id}"${b.l ? ` style="--l:${b.l};--d:${b.d}"` : ''}><i></i><i></i><i></i><i></i></span><small>${b.name}</small></button>`).join('');
+    const hasIcon = !!(window.AndroidBridge && AndroidBridge.setIcon);
+    $('#iconBox').hidden = !hasIcon;
+    if (hasIcon) $('#optIcon').innerHTML = ICONS.map((c) => `<button class="icon-opt rip" data-val="${c.id}" title="${c.name}" style="--a:${c.bg};--b:${c.fg}"><span class="io-tile"><svg viewBox="0 0 48 48"><use href="#logoMarkSym"/></svg></span><small>${c.name}</small></button>`).join('');
+    markThemeUI();
   }
+  const ICONS = [
+    { id: 'green', name: 'Green', bg: '#cbeea5', fg: '#4a672d' }, { id: 'blue', name: 'Blue', bg: '#d6e3ff', fg: '#2d5aa6' },
+    { id: 'violet', name: 'Violet', bg: '#eaddff', fg: '#6a4bb8' }, { id: 'pink', name: 'Pink', bg: '#ffd9e4', fg: '#a8336a' },
+    { id: 'orange', name: 'Orange', bg: '#ffdcc2', fg: '#b45a12' }, { id: 'black', name: 'Midnight', bg: '#1d1f24', fg: '#e6e8ee' },
+  ];
+  function markThemeUI() {
+    const st = T.state;
+    $$('#optThemeMode button').forEach((b) => b.classList.toggle('on', b.dataset.val === st.mode));
+    $$('#optBoard button').forEach((b) => b.classList.toggle('on', b.dataset.val === st.board));
+    $$('#optDesign button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.design || 'material')));
+    $$('#optIcon button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.icon || 'green')));
+    const look = st.glass === false ? 'off' : st.look || 'liquid';
+    $$('#optLook button').forEach((b) => b.classList.toggle('on', b.dataset.val === look));
+    $$('#optPerf button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.perf || 'auto')));
+    $$('#optBar button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.bar || 'full')));
+    $('#perfWarn').hidden = st.perf !== 'ultra';
+    $('#perfNote').textContent = st.perf === 'auto' ? `Auto picked ${T.weakDevice() ? 'Budget' : 'Balanced'} for this device.` : st.perf === 'budget' ? 'For budget phones: flat, no blur or moving effects. Smooth on any phone.' : st.perf === 'balanced' ? 'Glass and animations, tuned to stay smooth.' : '';
+    $('#optMotion').checked = st.motion !== false;
+    $('#optHaptics').checked = settings.haptics !== false;
+  }
+  $('#optDesign').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { T.set('design', b.dataset.val); haptic('confirm'); } });
+  $('#optIcon').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    T.set('icon', b.dataset.val);
+    try { AndroidBridge.setIcon(b.dataset.val); snackbar('New icon is set. It shows up on your home screen after you leave the app.'); } catch (_) { /* ignore */ }
+  });
+  $('#optLook').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.val === 'off') T.set('glass', false); else { T.state.look = b.dataset.val; T.set('glass', true); }
+  });
+  $('#optBar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { T.set('bar', b.dataset.val); setTimeout(updateNav, 380); } });
+  $('#optPerf').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('perf', b.dataset.val); });
+  $('#optHaptics').addEventListener('change', (e) => { settings.haptics = e.target.checked; saveSettings(); haptic('confirm'); });
   $('#optSeed').addEventListener('click', (e) => { const b = e.target.closest('.swatch'); if (b) T.set('seed', b.dataset.val); });
   $('#optThemeMode').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('mode', b.dataset.val); });
   $('#optBoard').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('board', b.dataset.val); });
   $('#optMotion').addEventListener('change', (e) => T.set('motion', e.target.checked));
-  $('#optGlass').addEventListener('change', (e) => T.set('glass', e.target.checked));
   T.onChange(() => {
+    LITE = document.documentElement.classList.contains('lite');
+    FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.4 : 1;
     if (!$('#themeDlg').hidden) {
+      markThemeUI();
       // Keep the swatch morph animation: only toggle classes when the set of swatches is unchanged.
       const cur = effectiveSeed();
       $$('#optSeed .swatch').forEach((b) => b.classList.toggle('on', b.dataset.val === cur));
@@ -2379,12 +2607,16 @@
     let size;
     const vw = Math.min(window.innerWidth, document.documentElement.clientWidth || Infinity);
     if (vw < 900) {
-      size = Math.min(vw - 16, Math.max(300, window.innerHeight - 60 - 2 * 54 - 12));
+      size = Math.min(vw - 16, Math.max(300, window.innerHeight - 2 * 54 - 12));
+      // On the setup screen keep the mode picker, Play button and floating bar on screen too.
+      if (G && G.status === 'idle' && !$('#tab-new').hidden) size = Math.min(size, Math.max(232, window.innerHeight - 438));
     } else {
       const col = $('.board-col');
       size = Math.min(window.innerHeight - 2 * 60 - 40, col.clientWidth - 32 - 30);
     }
-    size = Math.max(240, Math.floor(size / 8) * 8);
+    size = Math.max(224, Math.floor(size / 8) * 8);
+    if (resize.last === size) return;
+    resize.last = size;
     document.documentElement.style.setProperty('--board-size', size + 'px');
     moveIndicator();
   }
@@ -2426,8 +2658,9 @@
 
   function showHome() {
     if (homeOpen()) return;
-    for (const id of ['#themeDlg', '#rules', '#modal']) closeDialog($(id), true);
+    for (const id of ['#themeDlg', '#rules', '#modal', '#creditsDlg']) closeDialog($(id), true);
     syncHome();
+    setTimeout(updateNav, 30);
     homeEl.hidden = false;
     homeEl.classList.remove('leaving');
     document.documentElement.classList.add('at-home');
@@ -2481,7 +2714,7 @@
   $$('[data-home]').forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     if (b.dataset.home === 'rules') openDialog($('#rules'));
-    else { syncThemeUI(); openDialog($('#themeDlg')); }
+    else go(b.dataset.home);
   }));
 
   // Floating pieces in the home background.
@@ -2517,6 +2750,7 @@
     requestAnimationFrame(tick);
   }
   // Tell the Android wrapper to drop its native splash once the first frame is on screen.
+  setTimeout(updateNav, 60);
   requestAnimationFrame(() => requestAnimationFrame(() => { try { window.AndroidBridge && AndroidBridge.ready && AndroidBridge.ready(); } catch (e) {} }));
 
   // Exposed for debugging, tests and the Android app's back button.
@@ -2530,7 +2764,7 @@
     logLayout,
     back() {
       if (promoPending) { cancelPromo(); return true; }
-      for (const id of ['#themeDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
+      for (const id of ['#themeDlg', '#creditsDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
       if (selected !== null) { selected = null; updateSquares(); return true; }
       if (!isLive()) { setView(G.positions.length - 1); return true; }
       if (homeOpen()) return false;

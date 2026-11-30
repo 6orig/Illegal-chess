@@ -3,4 +3,10 @@
     <color name="bg">#F8FAF0</color>
     <color name="accent">#446732</color>
     <color name="ic_bg">#cbeea5</color>
+    <color name="ic_bg_green">#cbeea5</color>
+    <color name="ic_bg_blue">#d6e3ff</color>
+    <color name="ic_bg_violet">#eaddff</color>
+    <color name="ic_bg_pink">#ffd9e4</color>
+    <color name="ic_bg_orange">#ffdcc2</color>
+    <color name="ic_bg_black">#1d1f24</color>
 </resources>

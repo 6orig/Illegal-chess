@@ -176,12 +176,61 @@
     }
   }
 
+  /* Quick match: players looking for a game announce themselves on a lobby topic (one per variant).
+     When two seekers see each other, the one with the larger id hosts a private room and invites the
+     other. If the invite is not accepted in time, both go back to seeking. */
+  function quick(info, me) {
+    const id = Date.now().toString(36) + rid(3);
+    const topic = 'illegalchess/v2/lobby/' + info.variant;
+    const handlers = {};
+    const emit = (ev, ...a) => (handlers[ev] || []).forEach((fn) => { try { fn(...a); } catch (e) { console.error(e); } });
+    let state = 'seek', offerT = null, room = null, closed = false;
+    const seen = new Set();
+    const links = brokers().map((url) => {
+      const l = new window.MqttLite(url);
+      l.on('connect', () => { l.subscribe(topic); emit('links', links.filter((x) => x.connected).length); announce(); });
+      l.on('message', (t, text) => onMsg(text));
+      l.connect();
+      return l;
+    });
+    const pub = (o) => { const sx = JSON.stringify(o); links.forEach((l) => l.publish(topic, sx, false)); };
+    const announce = () => { if (state === 'seek' && !closed) pub({ t: 'seek', id, name: me.name, k: id + Date.now() }); };
+    const tick = setInterval(announce, 2000);
+    function onMsg(text) {
+      let m; try { m = JSON.parse(text); } catch (_) { return; }
+      if (!m || m.id === id || closed) return;
+      const key = m.k || text; if (seen.has(key)) return; seen.add(key);
+      if (m.t === 'seek' && state === 'seek' && m.id < id) {
+        state = 'offer';
+        room = window.Net.host(info, me);
+        pub({ t: 'match', id, to: m.id, code: room.code, k: id + 'm' + Date.now() });
+        emit('room', room);
+        room.on('start', () => finish());
+        offerT = setTimeout(() => { if (state === 'offer' && room && !room.started) { room.leave(); room = null; state = 'seek'; emit('retry'); announce(); } }, 9000);
+      } else if (m.t === 'match' && m.to === id && state === 'seek') {
+        state = 'done';
+        room = window.Net.join(m.code, me);
+        emit('room', room);
+        room.on('start', () => finish());
+        room.on('error', () => { if (closed) return; state = 'seek'; room = null; emit('retry'); announce(); });
+      }
+    }
+    function finish() { state = 'done'; stop(); }
+    function stop() { clearInterval(tick); clearTimeout(offerT); setTimeout(() => links.forEach((l) => l.close()), 300); }
+    return {
+      on(ev, fn) { (handlers[ev] = handlers[ev] || []).push(fn); return this; },
+      cancel() { closed = true; stop(); if (room && !room.started) room.leave(); },
+      get links() { return links.filter((x) => x.connected).length; },
+    };
+  }
+
   window.Net = {
     BROKERS,
     brokers,
     cleanCode: (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6),
-    host(info, me) {
-      const room = new Room(newCode(), 'host', me);
+    quick,
+    host(info, me, code) {
+      const room = new Room(code || newCode(), 'host', me);
       room.info = { name: me.name, variant: info.variant, time: info.time, hostColor: info.hostColor, rules: info.rules, v: 2 };
       return room;
     },

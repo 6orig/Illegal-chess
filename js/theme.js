@@ -19,7 +19,27 @@
   ];
   const KEY = 'illegalchess-theme';
   const bridge = window.AndroidBridge || null;
-  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true };
+  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true, look: 'liquid', design: 'material', perf: 'auto', icon: 'green', bar: 'full' };
+  // Board palettes (light square, dark square). 'you' follows the app colour; 'glass' is translucent.
+  const BOARDS = [
+    { id: 'you', name: 'Match app' },
+    { id: 'classic', name: 'Tournament', l: '#ebecd0', d: '#739552' },
+    { id: 'wood', name: 'Walnut', l: '#f0d9b5', d: '#b58863' },
+    { id: 'ice', name: 'Ice', l: '#dee3e6', d: '#8ca2ad' },
+    { id: 'purple', name: 'Amethyst', l: '#e8e0f5', d: '#8e6fc1' },
+    { id: 'coral', name: 'Coral', l: '#fbe3d6', d: '#e07a5f' },
+    { id: 'night', name: 'Midnight', l: '#4b5363', d: '#232833' },
+    { id: 'mono', name: 'Mono', l: '#e9e9e9', d: '#8a8a8a' },
+    { id: 'glass', name: 'Glass' },
+  ];
+  const DESIGNS = [
+    { id: 'material', name: 'Material You', by: 'Google' },
+    { id: 'apple', name: 'Liquid Glass', by: 'Apple' },
+    { id: 'oneui', name: 'One UI', by: 'Samsung' },
+    { id: 'fluent', name: 'Fluent', by: 'Microsoft' },
+    { id: 'nothing', name: 'Glyph', by: 'Nothing' },
+  ];
+  const weakDevice = () => (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (_) { /* ignore */ }
 
@@ -64,9 +84,15 @@
 
     // Board
     let light, darkSq, hl, sel, coord;
-    if (state.board === 'classic') {
-      light = '#ebecd0'; darkSq = '#739552';
+    const B = BOARDS.find((b) => b.id === state.board);
+    if (B && B.l) {
+      light = B.l; darkSq = B.d;
       hl = 'rgba(255,255,51,0.5)'; sel = 'rgba(255,255,51,0.62)';
+    } else if (state.board === 'glass') {
+      light = dark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.55)';
+      darkSq = rgba(P.primary(dark ? 60 : 50), dark ? 0.5 : 0.55);
+      hl = rgba(P.tertiary(dark ? 78 : 82), 0.6);
+      sel = rgba(P.tertiary(dark ? 74 : 76), 0.75);
     } else {
       light = P.secondary(dark ? 84 : 92);
       darkSq = P.primary(dark ? 52 : 60);
@@ -97,6 +123,13 @@
     root.classList.toggle('light', !dark);
     root.classList.toggle('reduce-motion', !state.motion || !!(rmq && rmq.matches));
     root.classList.toggle('glass', state.glass !== false);
+    root.classList.toggle('liquid', state.glass !== false && state.look === 'liquid');
+    root.classList.toggle('glass-board', state.board === 'glass');
+    const lite = state.perf === 'budget' || (state.perf === 'auto' && weakDevice());
+    root.classList.toggle('lite', lite);
+    root.classList.toggle('ultra', state.perf === 'ultra');
+    root.dataset.design = state.design || 'material';
+    root.classList.toggle('bar-mini', state.bar === 'mini');
     root.style.colorScheme = dark ? 'dark' : 'light';
 
     const surface = s['--md-surface'];
@@ -125,7 +158,7 @@
   }
 
   window.IllegalTheme = {
-    SEEDS, get state() { return state; }, set, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
+    SEEDS, BOARDS, DESIGNS, weakDevice, get lite() { return document.documentElement.classList.contains('lite'); }, get state() { return state; }, set, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
     classColor: (k) => classColors[k],
     onChange: (fn) => listeners.push(fn),
     refresh: apply, // called by the Android app when wallpaper colours / night mode change
