@@ -109,13 +109,14 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(getResources().getColor(R.color.bg));
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        splash = new FrameLayout(this);
-        splash.setBackgroundColor(getResources().getColor(R.color.bg));
+        FrameLayout sp = new FrameLayout(this);
+        splash = sp;
+        sp.setBackgroundColor(getResources().getColor(R.color.bg));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_launcher_foreground);
         int size = (int) (200 * getResources().getDisplayMetrics().density);
-        splash.addView(logo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
-        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        sp.addView(logo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        root.addView(sp, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
             @Override public void run() { hideSplash(); }
@@ -127,7 +128,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Material You bridge: wallpaper colours, night mode and system bar tinting for the web UI. */
+    /** Native splash overlay, removed once the page has painted. */
     private View splash;
 
     private void hideSplash() {
