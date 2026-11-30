@@ -103,23 +103,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Native splash (logo on the theme colour) until the page has painted its first frame:
-        // the WebView's cold start no longer shows as a blank screen.
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(getResources().getColor(R.color.bg));
-        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
-        FrameLayout sp = new FrameLayout(this);
-        splash = sp;
-        sp.setBackgroundColor(getResources().getColor(R.color.bg));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.ic_launcher_foreground);
-        int size = (int) (200 * getResources().getDisplayMetrics().density);
-        sp.addView(logo, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
-        root.addView(sp, new FrameLayout.LayoutParams(-1, -1));
-        setContentView(root);
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override public void run() { hideSplash(); }
-        }, 6000); // failsafe
+        setContentView(web);
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState);
         } else {
