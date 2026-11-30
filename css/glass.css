@@ -318,3 +318,7 @@ html.lite .liquid-bg .blob { filter: blur(40px); }
 html.lite #app { transition: opacity 260ms linear; transform: none !important; }
 html.lite .home.leaving { animation: homeOutLite 260ms linear forwards; }
 @keyframes homeOutLite { to { opacity: 0; } }
+html.lite .home.enter .home-card, html.lite .home.enter .home-brand, html.lite .home.enter .home-actions { animation: fadeInLite 300ms linear both; }
+html.lite .home-cards { perspective: none; }
+html.lite .home-card { transform: none; transform-style: flat; }
+@keyframes fadeInLite { from { opacity: 0; } }

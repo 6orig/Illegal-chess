@@ -100,10 +100,10 @@ sleep 3
 step "3. Back to home"
 # Back clears a selection first, then goes home; press until the home layout is reported.
 HOMEN=$(logs | grep -c '"home":{')
-for _ in 1 2 3 4; do
+for _ in 1 2 3; do
   adb shell input keyevent KEYCODE_BACK
-  sleep 2.5
-  [ "$(logs | grep -c '"home":{')" -gt "$HOMEN" ] && break
+  # Back on the home screen would leave the app, so wait long enough for the home layout to be logged.
+  for _ in $(seq 1 12); do sleep 1; [ "$(logs | grep -c '"home":{')" -gt "$HOMEN" ] && break 2; done
 done
 step "home reported: $(logs | grep -c '"home":{') (was $HOMEN)"
 cap 4-home-again
