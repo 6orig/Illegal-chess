@@ -104,3 +104,12 @@ html.tex-board .hv-sq { background: transparent; }
 .hv-m { border: 0; background: none; color: inherit; font: inherit; padding: 2px 6px; border-radius: 8px; cursor: pointer; }
 .hv-m.on { background: var(--md-primary); color: var(--md-on-primary); }
 .hv-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.home-tile.home-games { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 14px; }
+.home-games .hg-txt { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.home-games .hg-ics { display: flex; flex: none; }
+.home-games .hg { width: 34px; height: 34px; border-radius: 50%; margin-right: -10px; box-shadow: 0 0 0 3px var(--md-surface-container-low); }
+.home-games .hg.c4 { background: radial-gradient(circle at 35% 30%, #ff7b7b, #e03b3b 60%); }
+.home-games .hg.ck { background: radial-gradient(circle at 35% 30%, #5a5a5a, #1d1d1d 60%); }
+.home-games .hg.ld { background: radial-gradient(circle at 35% 30%, #ffe27a, #f2c230 60%); }
+.home-games .hg-go { width: 22px; height: 22px; color: var(--md-on-surface-variant); flex: none; }
+@media (max-width: 360px) { .home-games small { display: block !important; } }

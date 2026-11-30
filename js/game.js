@@ -2731,6 +2731,8 @@
     if (nav !== 'theme') closeDialog($('#themeDlg'));
     if (nav !== 'credits') closeDialog($('#creditsDlg'));
     for (const k of ['puzzles', 'learn', 'history']) if (nav !== k) closeDialog($('#' + k + 'Dlg'));
+    if (nav !== 'games' && window.ICGames) ICGames.close();
+    if (nav === 'games') { if (window.ICGames) ICGames.open(); updateNav(); return; }
     if (nav === 'puzzles' || nav === 'learn' || nav === 'history') { openPage(nav); updateNav(); return; }
     if (nav !== 'rules' && nav !== 'credits' && nav !== 'theme') closeDialog($('#rules'));
     if (nav === 'home') showHome();
@@ -3679,6 +3681,7 @@
     spawnPlan: (c) => botSpawnPlan(c || G.turn),
     back() {
       if (promoPending) { cancelPromo(); return true; }
+      if (window.ICGames && ICGames.back()) return true;
       for (const id of ['#themeDlg', '#creditsDlg', '#puzzlesDlg', '#learnDlg', '#historyDlg', '#rules', '#modal']) if (!$(id).hidden && !$(id).classList.contains('closing')) { closeDialog($(id)); return true; }
       if (selected !== null) { selected = null; updateSquares(); return true; }
       if (!isLive()) { setView(G.positions.length - 1); return true; }

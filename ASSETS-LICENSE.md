@@ -64,7 +64,9 @@ usual way).
 Online games have no server of their own. Moves are relayed through free public MQTT brokers over secure
 WebSockets: [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) (`broker.emqx.io`),
 [HiveMQ](https://www.hivemq.com/mqtt/public-mqtt-broker/) (`broker.hivemq.com`) and
-[Eclipse Mosquitto](https://test.mosquitto.org/) (`test.mosquitto.org`). They are used at the same time,
+[Eclipse Mosquitto](https://test.mosquitto.org/) (`test.mosquitto.org`), plus two relays on the standard
+HTTPS port 443: [Eclipse IoT](https://mqtt.eclipseprojects.io/) (`mqtt.eclipseprojects.io`) and
+[shiftr.io](https://www.shiftr.io/try) (`public.cloud.shiftr.io`). They are used at the same time,
 so the game keeps working if one of them is down. These are public test services, so anyone who knows a
 room code could read that room's moves. Nothing personal is sent except the name you type.
 `js/mqtt-lite.js` is a small MQTT client written for this project.
@@ -96,3 +98,9 @@ The "Classic" pack is synthesised live with the Web Audio API (no files).
 
 The six textured boards (maple, marble, slate, leather, felt, metal) were made for this project: the material
 photos were AI-generated and then cut into squares and tinted with a script. No third-party images.
+
+## Board games (`js/games.js`, `css/games.css`)
+
+Checkers, Connect 4, Tic-tac-toe, Dots & Boxes, Snakes & Ladders and Ludo, their AIs, board drawings and
+sounds were all written for this project and are covered by the project's MIT + attribution licence.
+The games themselves are traditional and not owned by anyone.

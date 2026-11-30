@@ -9,13 +9,23 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ✨ New in 2.3
+
+- **Board games:** Checkers, Connect 4, Tic-tac-toe, Dots & Boxes, Snakes & Ladders and Ludo. Each one has an AI with three levels, and you can also pass the phone to a friend.
+- **Spawn pieces (Illegal Chess):** instead of moving, drop a pawn, knight, bishop, rook or queen on any empty square. Bots spawn too, and each one has its own style: Queen Bee breeds queens, Pawnzilla spawns pawns, and The Assassin drops pieces that attack your king. You can switch spawning off in the game options.
+- **3D board:** tap the cube button (or press D) to tilt the board into real perspective, with standing, shaded pieces and a thick board edge.
+- **Circular reveal:** every tap on the floating bar grows a circle out of your finger until it fills the screen and shows the section you picked.
+- **Every design owns the whole look.** Apple, One UI and Fluent use their own system accent colours instead of Material's tonal palette. Material-only details (ripples, tonal swatches, cookie shapes) only appear with Material You. On Apple, cards, tiles, buttons and controls are all refracting liquid glass, with a reflection that moves as you scroll or tilt the phone.
+- **Online fixes:** two extra relays on the standard HTTPS port (443), so mobile networks and Wi-Fi that block unusual ports can still connect. Blocked connections now time out and retry after 9 seconds instead of hanging.
+- **Fixes:** the floating-bar circle is clamped inside the bar, and pieces no longer get stuck or vanish after a two-finger touch.
+
 ## ✨ New in 2.2
 
 - **Puzzles**: 10,572 real puzzles from lichess.org games (public domain), with a puzzle rating, streaks, hints, show solution, 17 themes (mate in 1/2/3+, fork, pin, skewer, sacrifice…), three difficulty levels, a **Daily puzzle** and **Puzzle Rush** (3 minutes, 3 mistakes, getting harder).
 - **Learn**: an interactive tutorial with 26 lessons on the real board, from how each piece moves to castling, en passant, promotion, checkmate patterns, tactics (fork, pin, skewer, mate in 2) and the Illegal Chess rules.
 - **History**: every finished game is saved. Replay it move by move (auto-play, slider), copy the PGN or the moves.
 - **Liquid Glass, done properly**: each glass surface gets its own displacement map, ray-traced with Snell's law through a squircle bezel (IOR 1.5). Three refraction passes with slightly different strengths give real **chromatic aberration** at the rim, plus a baked specular highlight. The nav lens magnifies what it passes over. (Chromium / Android WebView; other browsers fall back to frosted glass.)
-- **19 new piece sets** (37 in total) and **6 photographic board textures** (Maple, Marble, Slate, Leather, Felt, Steel).
+- **19 new piece sets** (27 in total) and **6 photographic board textures** (Maple, Marble, Slate, Leather, Felt, Steel).
 - **Sound packs**: Classic, 8-bit, Piano, Futuristic and Arcade.
 - 3 new trophies. Fixed: Home / Play / Online in the floating bar now work while Settings or About is open.
 
