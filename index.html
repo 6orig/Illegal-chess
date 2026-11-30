@@ -15,6 +15,8 @@
   <link rel="stylesheet" href="css/extras.css" />
   <link rel="stylesheet" href="css/games.css" />
   <link rel="stylesheet" href="css/custom.css" />
+  <link rel="stylesheet" href="css/clash.css" />
+  <link rel="stylesheet" href="css/clean.css" />
   <link rel="stylesheet" href="css/lowb.css" />
   <script src="js/m3color.js"></script>
   <script src="js/theme.js"></script>
@@ -206,15 +208,15 @@
           <button class="chip rip" data-val="0"><svg class="ic"><use href="#i-inf"/></svg>None</button>
         </div></div>
 
-        <div class="trash-box" id="trashRow">
+        <details class="more" id="moreRules">
+          <summary class="rip"><svg class="ic"><use href="#i-tune"/></svg><span>More options</span><small class="more-sub">Rules, clash mode, trash talk, sound</small><svg class="ic chev"><use href="#i-down"/></svg></summary>
+          <div class="trash-box" id="trashRow">
           <div class="tb-head"><span class="tt-ico"><svg class="ic"><use href="#i-mood"/></svg></span><span class="li-text"><b>Trash talk</b><small id="trashSub">Your opponent roasts you while you play.</small></span></div>
           <div class="seg seg-sm" id="optTrashLvl"><button class="rip" data-val="off">Off</button><button class="rip" data-val="normal">Normal</button><button class="rip" data-val="middle">Middle</button><button class="rip" data-val="strong">Strong</button></div>
           <label class="list-item tb-voice"><svg class="ic lead"><use href="#i-voice"/></svg><span class="li-text"><b>Voices</b><small>Bots say it out loud, each with its own voice.</small></span><input type="checkbox" class="switch" id="optVoice" /></label>
         </div>
-
-        <details class="more" id="moreRules">
-          <summary class="rip"><svg class="ic"><use href="#i-tune"/></svg><span>House rules</span><svg class="ic chev"><use href="#i-down"/></svg></summary>
           <div class="list">
+            <label class="list-item clash-opt"><svg class="ic lead"><use href="#i-bolt"/></svg><span class="li-text"><b>Clash mode</b><small>Capture a piece right next to you and they fight: tap fast to win. Low health unlocks NOVA and PHANTOM.</small></span><input type="checkbox" class="switch" id="optClash" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-swords"/></svg><span class="li-text"><b>Kill your own pieces</b><small>Friendly fire. Capture your own team to open lines.</small></span><input type="checkbox" class="switch" id="optFriendly" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-knight"/></svg><span class="li-text"><b>Knights can jump</b><small>Off: knights are blocked like every other piece.</small></span><input type="checkbox" class="switch" id="optKnights" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-sparkle"/></svg><span class="li-text"><b>Spawn pieces</b><small>Instead of moving, drop any piece on any empty square. Bots do it too.</small></span><input type="checkbox" class="switch" id="optSpawn" /></label>
@@ -240,18 +242,6 @@
             <button class="btn filled rip" id="pzNext"><svg class="ic"><use href="#i-next"/></svg><span id="pzNextLabel">Next</span></button>
           </div>
         </div>
-        <div class="coach" id="coach">
-          <div class="coach-av"><img class="coach-img" src="img/bots/coach.svg" alt="Coach" /></div>
-          <div class="coach-body" id="coachBody">
-            <div class="coach-title" id="coachTitle">Coach</div>
-            <div class="coach-text" id="coachText">I'll review every move as you play.</div>
-            <div class="coach-best" id="coachBest"></div>
-          </div>
-        </div>
-        <div class="opening" id="opening">Starting Position</div>
-        <div class="moves" id="moves"></div>
-        <div class="quick-chat" id="quickChat" hidden></div>
-        <div class="stats" id="stats"></div>
         <div class="controls">
           <button class="icon-btn tonal rip" id="resignBtn" title="Resign" aria-label="Resign"><svg class="ic"><use href="#i-flag"/></svg></button>
           <button class="icon-btn tonal rip" id="drawBtn" title="Offer draw" aria-label="Offer draw"><svg class="ic"><use href="#i-handshake"/></svg></button>
@@ -264,6 +254,19 @@
           <button class="icon-btn rip" id="nextBtn" title="Next move (→)" aria-label="Next move"><svg class="ic"><use href="#i-next"/></svg></button>
           <button class="icon-btn rip" id="lastBtn" title="Last move" aria-label="Last move"><svg class="ic"><use href="#i-last"/></svg></button>
         </div>
+        <div class="coach" id="coach">
+          <div class="coach-av"><img class="coach-img" src="img/bots/coach.svg" alt="Coach" /></div>
+          <div class="coach-body" id="coachBody">
+            <div class="coach-title" id="coachTitle">Coach</div>
+            <div class="coach-text" id="coachText">I'll review every move as you play.</div>
+            <div class="coach-best" id="coachBest"></div>
+          </div>
+        </div>
+        <div class="opening" id="opening">Starting Position</div>
+        <div class="moves" id="moves"></div>
+        <div class="quick-chat" id="quickChat" hidden></div>
+        <div class="stats" id="stats"></div>
+
       </section>
     </aside>
   </div>
@@ -319,7 +322,6 @@
         <button class="home-tile home-games glass-card rip" data-home="games" id="homeGames"><span class="hg-ics"><i class="hg c4"></i><i class="hg ck"></i><i class="hg ld"></i></span><span class="hg-txt"><b>Board games</b><small>Checkers, Connect 4, Ludo, Snakes &amp; Ladders, Dots &amp; Boxes, Tic-tac-toe. All with AI.</small></span><svg class="ic hg-go"><use href="#i-next"/></svg></button>
       </div>
       <div class="home-actions">
-        <button class="btn tonal rip" data-home="theme"><svg class="ic"><use href="#i-settings"/></svg>Settings</button>
         <button class="btn tonal rip" data-home="rules"><svg class="ic"><use href="#i-rules"/></svg>Rules</button>
       </div>
     </div>
@@ -482,7 +484,7 @@
       <div class="cr-hero">
         <svg class="logo-mark cr-logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logoMarkSym"/></svg>
         <div class="cr-name">ill<b>Chess</b></div>
-        <div class="cr-ver">Version <span id="appVersion">2.4</span></div>
+        <div class="cr-ver">Version <span id="appVersion">2.5</span></div>
       </div>
       <div class="set-group"><div class="set-title">Your stats</div><div class="cr-stats" id="crStats"></div></div>
       <div class="set-group"><div class="set-title">Trophies <span class="dim" id="trophyCount"></span></div><div class="trophies" id="trophyList"></div></div>
@@ -554,6 +556,7 @@
   <script src="js/normal.js"></script>
   <script src="js/lessons.js"></script>
   <script src="js/games.js"></script>
+  <script src="js/clash.js"></script>
   <script src="js/game.js"></script>
   <script src="js/liquid.js"></script>
 </body>

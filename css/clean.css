@@ -1,0 +1,34 @@
+/*
+ * 2.5: a cleaner, calmer layout.
+ * Game tab: the actions sit in one toolbar right under the board, stats are small pills,
+ * the move list no longer stretches into a big empty box, and the mode banner hides while you play.
+ * New game: one short list of the essentials; everything else lives in "More options".
+ */
+
+/* Game tab */
+.panel[data-tab="moves"] .variant-chip { display: none; }
+#tab-moves .controls {
+  width: 100%; justify-content: space-between; padding: 6px; margin: 0 0 12px; border-radius: 22px;
+  background: var(--md-surface-container); flex: none; box-sizing: border-box;
+}
+#tab-moves .controls .ctl-sep { width: 1px; height: 24px; background: var(--md-outline-variant); flex: none; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 6px; }
+.stats div { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 12px; border-radius: 999px; font-size: 12px; }
+.stats b { display: inline; font-size: 14px; }
+.opening { margin: 10px 4px 6px; }
+@media (max-width: 899px) {
+  .moves { flex: 0 1 auto; min-height: 64px; max-height: 38vh; }
+}
+
+/* New game: "More options" holds rules, clash, trash talk and sound */
+.more summary { flex-wrap: wrap; row-gap: 0; }
+.more summary > span { flex: 1; }
+.more summary .chev { margin-left: 0; }
+.more-sub { order: 5; flex-basis: 100%; padding-left: 40px; margin-top: -2px; font-size: 12px; font-weight: 500; color: var(--md-on-surface-variant); }
+.more[open] .more-sub { display: none; }
+.more .trash-box { margin: 4px 12px 8px; }
+.clash-opt .lead { color: var(--md-tertiary) !important; }
+
+/* Home: Settings lives in the floating bar, so only "Rules" stays, clear of the bar */
+.home-actions { margin-bottom: 104px; }
+.home-actions .btn { background: transparent !important; box-shadow: none !important; color: var(--md-primary) !important; }

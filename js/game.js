@@ -70,7 +70,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', spawn: true, b3d: false, nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
+    variant: 'illegal', spawn: true, clash: true, b3d: false, nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -493,6 +493,7 @@
     if (G.mode === 'puzzle' && PZ && !PZ.auto && !pzAccept(from, to, promo)) return;
     if (G.variant === 'normal') return makeMoveNormal(from, to, promo);
     if (from >= 64) return makeSpawn(spawnTypes()[from - 64], to);
+    if (!clashPass && clashOk(from, to)) { startClash(from, to, promo); return; }
     const prev = G.board;
     const board = prev.slice();
     const p = board[from];
@@ -540,6 +541,68 @@
       endGame(null, 'by stalemate');
       return;
     }
+    maybeBotMove();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Clash mode (Illegal Chess): capturing an enemy right next to you starts a tap fight
+  // (js/clash.js). Win it and the capture happens; lose it and the defender takes your piece.
+  // ---------------------------------------------------------------------------
+  let clashPass = false;
+  function clashOk(from, to) {
+    if (!settings.clash || !window.ICClash || G.variant === 'normal' || applyingRemote) return false;
+    if ((G.mode !== 'bot' && G.mode !== 'local') || G.status !== 'playing' || G.clashing) return false;
+    const p = G.board[from], t = G.board[to];
+    if (!p || !t || t.color === p.color) return false;
+    return Math.max(Math.abs((from % 8) - (to % 8)), Math.abs((from >> 3) - (to >> 3))) === 1;
+  }
+  function startClash(from, to, promo) {
+    const game = G, a = G.board[from], d = G.board[to];
+    G.clashing = true;
+    selected = null; marks.clear();
+    updateSquares();
+    haptic('confirm');
+    ICClash.start({
+      attacker: { color: a.color, type: a.type }, defender: { color: d.color, type: d.type },
+      human: G.mode === 'bot' ? G.human : null, level: G.level || 5, botId: G.bot && G.bot.id, botName: G.bot && G.bot.name,
+      pc, names: Object.fromEntries(Object.keys(NAMES).map((k) => [k, NAMES[k].charAt(0).toUpperCase() + NAMES[k].slice(1)])),
+      value: (t) => VALUES[t] || 3, haptic, soundOn: () => settings.sound !== false, lowb: lowBudget(),
+    }).then((winner) => {
+      if (G !== game) return;
+      G.clashing = false;
+      lastTick = performance.now(); // the clock was paused during the fight
+      if (G.status !== 'playing') return;
+      if (winner === 'attacker') {
+        clashPass = true;
+        try { makeMove(from, to, promo); } finally { clashPass = false; }
+        const m = G.moves[G.moves.length - 1];
+        if (m && m.from === from && m.to === to) m.clash = 'won';
+      } else clashLoss(from, to);
+    });
+  }
+  function clashLoss(from, to) {
+    const board = G.board.slice();
+    const p = board[from], d = board[to];
+    board[from] = null;
+    const m = {
+      from, to, color: p.color, type: p.type, captured: null, lost: p, promo: null, illegal: true, kingCapture: false, rules: rules(),
+      friendly: false, castle: null, check: false, clash: 'lost',
+      review: { cls: 'miss', text: `Lost the clash! The ${NAMES[d.type]} fought back and took the ${NAMES[p.type]}.`, best: null },
+    };
+    m.san = { fig: p.type === 'p' ? null : p.type, text: '⚔' + sqName(to) + '✗' };
+    G.board = board;
+    G.moves.push(m);
+    G.positions.push(board);
+    G.view = G.positions.length - 1;
+    G.turn = other(p.color);
+    afterPush(m);
+    if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
+    selected = null; marks.clear(); arrows = [];
+    newMoveIdx = G.moves.length - 1;
+    sound('capture'); haptic('capture');
+    if (p.type === 'k') { endGame(d.color, 'by winning a king clash'); return; }
+    renderAll(true);
+    if ((G.mode !== 'local' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) { endGame(null, 'by stalemate'); return; }
     maybeBotMove();
   }
 
@@ -710,7 +773,7 @@
   }
 
   function undo() {
-    if (!G || G.status === 'idle' || G.moves.length === 0 || promoPending) return;
+    if (!G || G.status === 'idle' || G.moves.length === 0 || promoPending || G.clashing) return;
     if (G.mode === 'online' || G.streak) { snackbar(G.streak ? 'No takebacks in a streak. Win it fair and square!' : 'No takebacks in online games.'); return; }
     if (G.mode === 'bot') trash('undo', true);
     clearTimeout(botTimer);
@@ -1269,6 +1332,7 @@
     for (let i = 0; i < G.view; i++) {
       const m = G.moves[i];
       if (m.captured && m.color === color && m.captured.color !== color) list.push(m.captured.type);
+      if (m.lost && m.color !== color) list.push(m.lost.type); // won a clash as the defender
     }
     return list;
   }
@@ -1748,7 +1812,7 @@
   // ---------------------------------------------------------------------------
   setInterval(() => {
     const now = performance.now();
-    if (G && G.status === 'playing' && G.started && G.time > 0) {
+    if (G && G.status === 'playing' && G.started && G.time > 0 && !G.clashing) {
       G.clocks[G.turn] -= now - lastTick;
       if (G.clocks[G.turn] <= 0) {
         G.clocks[G.turn] = 0;
@@ -2531,6 +2595,7 @@
     $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('#tab-new').hidden = name !== 'new';
     $('#tab-moves').hidden = name !== 'moves';
+    $('.panel').dataset.tab = name;
     setTimeout(updateNav, 0);
     resize();
     if (name === 'new') setTimeout(logLayout, 450);
@@ -2612,6 +2677,7 @@
     $('#optKnights').closest('.list-item').hidden = normal;
     $('#optSpawn').checked = settings.spawn !== false;
     $('#optSpawn').closest('.list-item').hidden = normal;
+    if ($('#optClash')) { $('#optClash').checked = settings.clash !== false; $('#optClash').closest('.list-item').hidden = normal; }
     if ($('#optPieceEd')) $('#optPieceEd').hidden = normal;
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
@@ -2661,7 +2727,7 @@
   window.addEventListener('pointerup', () => slider.classList.remove('dragging'));
   window.addEventListener('pointercancel', () => slider.classList.remove('dragging'));
 
-  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optSpawn', 'spawn'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
+  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optSpawn', 'spawn'], ['optClash', 'clash'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
     $(`#${id}`).addEventListener('change', (e) => {
       settings[key] = e.target.checked;
       saveSettings();

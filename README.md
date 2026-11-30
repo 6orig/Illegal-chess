@@ -9,6 +9,16 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ⚔️ New in 2.5
+
+- **Clash mode.** In Illegal chess (vs a bot or Pass & Play), capturing a piece right next to you starts a tap fight. Both sides hammer the screen; whoever drains the other's health bar wins the square. Lose it and your attacker is gone. Hits, crits, combos, shockwaves and explosions included. Bigger pieces hit a little harder. Pass & Play splits the screen so both players tap at once.
+- **Ultimate state.** Drop to low health and two moves unlock, each with a cooldown so you can't spam them:
+  - **NOVA**: a charged huge hit with a big explosion that finishes a weakened opponent.
+  - **PHANTOM**: a 3 second counter stance. If they attack you during it, time slows, the screen goes black, you warp behind them and land a one hit K.O.
+  Bots use both, and at higher levels they learn to stop attacking into your Phantom.
+- **Cleaner UI.** The New game tab is shorter (all extra rules, Clash mode, trash talk and sound fold into one **More options** section), the game tools sit in one toolbar right under the board, stats are compact pills, the mode banner hides while you play, and the home screen drops its duplicate Settings button.
+- Turn Clash mode off any time in **More options**.
+
 ## ✨ New in 2.4
 
 - **Piece editor (Illegal Chess):** draw your own pieces with a pen, body brush, fill bucket, eraser, colours, mirror drawing and undo, or start from 14 preset designs (crown, ghost, wizard, skull, cat and more). Then mark the squares it can move to on an empty board: move + capture, move only, or capture only, with symmetry and quick patterns (king, knight, camel, zebra, amazon…). Turn on **Jumps over pieces** to let it leap, or leave it off so pieces in its path block it. Try it on a mini board, save it, and spawn it from the spawn bar (tap **+** to make one, long-press a custom piece to edit it). Black versions are coloured automatically.

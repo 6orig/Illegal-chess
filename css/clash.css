@@ -1,0 +1,159 @@
+/* Clash mode (js/clash.js): the tap-fight arena. */
+@property --a { syntax: '<angle>'; inherits: false; initial-value: 360deg; }
+
+.clash { position: fixed; inset: 0; z-index: 9000; overflow: hidden; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; font-family: inherit; animation: clIn 260ms ease-out both; }
+.clash[hidden] { display: none; }
+.clash.out { animation: clOut 300ms ease-in forwards; }
+@keyframes clIn { from { opacity: 0; transform: scale(1.06); } }
+@keyframes clOut { to { opacity: 0; transform: scale(.96); } }
+html.clashing body { overflow: hidden; }
+
+.cl-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; }
+.cl-bg { position: absolute; inset: 0; background: radial-gradient(120% 70% at 50% 52%, #4a1d7a 0%, #1d0b35 46%, #06030c 100%); transition: background 220ms; }
+.cl-bg::before { content: ''; position: absolute; inset: -50%; background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.05) 0 3deg, transparent 3deg 14deg); animation: clSpin 18s linear infinite; }
+.cl-bg::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 300ms; }
+.clash.danger-0 .cl-bg::after { opacity: 1; background: radial-gradient(90% 40% at 50% 105%, rgba(255,23,68,.55), transparent 70%); animation: clBeat 900ms ease-in-out infinite; }
+.clash.danger-1 .cl-bg::after { opacity: 1; background: radial-gradient(90% 40% at 50% -5%, rgba(255,23,68,.5), transparent 70%); animation: clBeat 900ms ease-in-out infinite; }
+.clash.danger-0.danger-1 .cl-bg::after { background: radial-gradient(90% 40% at 50% 105%, rgba(255,23,68,.5), transparent 70%), radial-gradient(90% 40% at 50% -5%, rgba(255,23,68,.5), transparent 70%); }
+@keyframes clSpin { to { transform: rotate(360deg); } }
+@keyframes clBeat { 50% { opacity: .45; } }
+
+/* Cinematic letterbox */
+.cl-letter { position: absolute; left: 0; right: 0; height: 0; background: #000; z-index: 7; transition: height 320ms cubic-bezier(.2,.9,.3,1); pointer-events: none; }
+.cl-letter-t { top: 0; } .cl-letter-b { bottom: 0; }
+.clash.slowmo .cl-letter { height: 11vh; }
+
+/* HUD */
+.cl-hud { position: absolute; left: 16px; right: 16px; z-index: 5; display: flex; flex-direction: column; gap: 8px; transition: opacity 250ms; }
+.cl-hud-top { top: max(16px, env(safe-area-inset-top)); }
+.cl-hud-bot { bottom: max(18px, env(safe-area-inset-bottom)); }
+.clash.duo .cl-hud-top { transform: rotate(180deg); }
+.cl-name { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 800; letter-spacing: .02em; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.cl-mult { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.14); }
+.cl-hp { position: relative; height: 20px; border-radius: 999px; background: rgba(255,255,255,.12); overflow: hidden; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.22); }
+.cl-hp i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: inherit; }
+.cl-hp-ghost { background: rgba(255,255,255,.55); transition: width 600ms 260ms ease-out; }
+.cl-hp-fill { background: linear-gradient(90deg, #00e676, #c6ff00); transition: width 90ms linear; box-shadow: 0 0 14px rgba(118,255,3,.5); }
+.cl-hud.low .cl-hp-fill { background: linear-gradient(90deg, #ff1744, #ff9100); box-shadow: 0 0 16px rgba(255,23,68,.7); animation: clBeat 600ms infinite; }
+.cl-hp-num { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,.7); font-variant-numeric: tabular-nums; }
+.cl-tapzone-label { text-align: center; font-size: 22px; font-weight: 900; font-style: italic; letter-spacing: .08em; opacity: .5; animation: clTapHint 700ms ease-in-out infinite alternate; pointer-events: none; }
+.cl-hud-top .cl-tapzone-label { display: none; }
+.clash.duo .cl-hud-top .cl-tapzone-label { display: block; }
+.clash.duo::after { content: ''; position: absolute; left: 10%; right: 10%; top: 50%; border-top: 1px dashed rgba(255,255,255,.25); z-index: 4; pointer-events: none; }
+@keyframes clTapHint { to { opacity: .9; transform: scale(1.06); } }
+
+/* Ultimate buttons */
+.cl-ults { display: flex; justify-content: center; gap: 12px; min-height: 0; }
+.cl-ults:empty { display: none; }
+.cl-ult { position: relative; width: 112px; height: 70px; border: 0; border-radius: 20px; color: #fff; font: inherit; cursor: pointer; display: grid; place-items: center; align-content: center; gap: 0; overflow: hidden; animation: clPop 380ms cubic-bezier(.34,1.56,.64,1) both; touch-action: none; }
+.cl-ult b { font-size: 15px; font-weight: 900; letter-spacing: .1em; font-style: italic; }
+.cl-ult small { font-size: 10px; opacity: .85; font-weight: 700; }
+.cl-ult-ic { position: absolute; right: 8px; top: 2px; font-size: 22px; opacity: .45; }
+.cl-ult.nova { background: linear-gradient(135deg, #ffb300, #ff3d00); box-shadow: 0 6px 22px rgba(255,87,34,.45); }
+.cl-ult.phantom { background: linear-gradient(135deg, #7c4dff, #00b0ff); box-shadow: 0 6px 22px rgba(124,77,255,.45); }
+.cl-ult.ready { animation: clPop 380ms cubic-bezier(.34,1.56,.64,1) both, clReady 900ms 380ms ease-in-out infinite; }
+.cl-ult.cooling { filter: grayscale(.7) brightness(.8); }
+.cl-cd { position: absolute; inset: 0; border-radius: inherit; background: conic-gradient(rgba(0,0,0,.6) var(--cd, 0%), transparent 0); pointer-events: none; }
+.cl-ult:active { transform: scale(.94); }
+@keyframes clPop { from { transform: scale(.3); opacity: 0; } }
+@keyframes clReady { 50% { box-shadow: 0 0 0 4px rgba(255,255,255,.55), 0 6px 26px rgba(255,255,255,.35); } }
+
+/* Arena + fighters */
+.cl-arena { position: absolute; left: 0; right: 0; top: 18%; bottom: 24%; z-index: 3; pointer-events: none; }
+.clash.duo .cl-arena { top: 26%; bottom: 26%; }
+.cl-fighter { position: absolute; bottom: 18%; width: min(38vw, 230px); aspect-ratio: 1; animation: clBob 1.3s ease-in-out infinite alternate; }
+.cl-fighter[data-p="0"] { left: 7%; }
+.cl-fighter[data-p="1"] { right: 7%; animation-delay: -.65s; }
+.cl-fighter::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -6%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.6), transparent); z-index: -1; }
+.cl-body { position: absolute; inset: 0; }
+.cl-body .pc { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background-size: contain; background-repeat: no-repeat; background-position: center; filter: drop-shadow(0 10px 16px rgba(0,0,0,.5)); }
+.cl-fighter[data-p="0"] .cl-body .pc { transform: scaleX(-1); } /* face each other */
+@keyframes clBob { to { transform: translateY(-6%); } }
+.cl-fighter.hurt .cl-body .pc { animation: clHurt 200ms ease-out; }
+.cl-fighter[data-p="1"].hurt .cl-body { animation: clKnockR 200ms ease-out; }
+.cl-fighter[data-p="0"].hurt .cl-body { animation: clKnockL 200ms ease-out; }
+@keyframes clHurt { 0% { filter: brightness(3.2) saturate(0) drop-shadow(0 0 12px #fff); } 100% { filter: drop-shadow(0 10px 16px rgba(0,0,0,.5)); } }
+@keyframes clKnockR { 30% { transform: translateX(14px) rotate(4deg); } }
+@keyframes clKnockL { 30% { transform: translateX(-14px) rotate(-4deg); } }
+.cl-fighter.blasted .cl-body { animation: clBlast 700ms cubic-bezier(.2,.9,.3,1); }
+.cl-fighter[data-p="0"].blasted .cl-body { --bd: -1; }
+@keyframes clBlast { 20% { transform: translateX(calc(var(--bd, 1) * 60px)) rotate(calc(var(--bd, 1) * 25deg)) scale(.9); filter: brightness(4); } }
+
+/* Ultimate aura */
+.cl-fighter.ultimate::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,61,0,.55), rgba(255,23,68,.15) 60%, transparent); animation: clAura 700ms ease-in-out infinite alternate; z-index: -1; }
+@keyframes clAura { to { transform: scale(1.12); opacity: .7; } }
+.cl-fighter.charging .cl-body .pc { animation: clCharge 120ms linear infinite; filter: drop-shadow(0 0 22px #ffca28) drop-shadow(0 0 40px #ff6d00) brightness(1.3); }
+@keyframes clCharge { 50% { transform: translate(2px, -1px) scale(1.06); } }
+.cl-fighter[data-p="0"].charging .cl-body .pc { animation-name: clChargeL; }
+@keyframes clChargeL { 0%, 100% { transform: scaleX(-1); } 50% { transform: scaleX(-1.06) scaleY(1.06) translate(2px, -1px); } }
+
+/* Phantom stance */
+.cl-fighter.phantom .cl-body .pc { opacity: .62; filter: drop-shadow(-12px 0 0 rgba(124,77,255,.55)) drop-shadow(12px 0 0 rgba(0,176,255,.55)) drop-shadow(0 0 18px #b388ff); animation: clFlicker 260ms steps(2) infinite; }
+@keyframes clFlicker { 50% { opacity: .4; } }
+.cl-stance { position: absolute; inset: -10%; border-radius: 50%; opacity: 0; pointer-events: none; }
+.cl-fighter.phantom .cl-stance { opacity: 1; background: conic-gradient(#b388ff var(--a), rgba(255,255,255,.08) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px)); }
+.cl-fighter.phantom .cl-stance.run { animation: clStance var(--dur, 3000ms) linear forwards; }
+@keyframes clStance { from { --a: 360deg; } to { --a: 0deg; } }
+
+/* Slow-motion counter cinematic */
+.clash.slowmo .cl-bg { background: #000; }
+.clash.slowmo .cl-bg::before, .clash.slowmo .cl-bg::after { opacity: 0 !important; }
+.clash.slowmo .cl-hud, .clash.slowmo .cl-timer { opacity: .12; }
+.clash.slowmo .cl-fighter { animation-play-state: paused; }
+.clash.slowmo .cl-fighter:not(.behind):not(.warp-out) .cl-body .pc { filter: grayscale(1) contrast(1.3) brightness(.9); }
+.cl-fighter.warp-out .cl-body { transition: transform 220ms ease-in, opacity 220ms; transform: scale(.15) !important; opacity: 0; }
+.cl-fighter.behind { transition: none; animation: none; }
+.cl-fighter[data-p="0"].behind { left: auto; right: -4%; }
+.cl-fighter[data-p="1"].behind { right: auto; left: -4%; }
+.cl-fighter[data-p="0"].behind .cl-body .pc { transform: scaleX(1); }
+.cl-fighter[data-p="1"].behind .cl-body .pc { transform: scaleX(-1); }
+.cl-fighter.behind .cl-body .pc { filter: drop-shadow(0 0 16px #b388ff) drop-shadow(0 0 32px #40c4ff); animation: clAppear 260ms ease-out; }
+@keyframes clAppear { from { opacity: 0; transform: scale(1.4); } }
+.cl-slash { position: absolute; height: 5px; border-radius: 3px; background: linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent); box-shadow: 0 0 18px #fff, 0 0 40px #b388ff; transform-origin: left center; opacity: 0; z-index: 5; }
+.cl-slash.go { animation: clSlash 520ms ease-out forwards; }
+@keyframes clSlash { 0% { opacity: 1; transform: translateY(-50%) rotate(-20deg) scaleX(0); } 25% { opacity: 1; transform: translateY(-50%) rotate(-20deg) scaleX(1); } 100% { opacity: 0; transform: translateY(-50%) rotate(-20deg) scaleX(1.1); } }
+.cl-half { position: absolute; inset: 0; }
+.cl-half.a { clip-path: polygon(0 0, 100% 0, 100% 30%, 0 70%); animation: clHalfA 800ms cubic-bezier(.3,.7,.4,1) forwards; }
+.cl-half.b { clip-path: polygon(0 70%, 100% 30%, 100% 100%, 0 100%); animation: clHalfB 800ms cubic-bezier(.3,.7,.4,1) forwards; }
+@keyframes clHalfA { to { transform: translate(-18%, -28%) rotate(-14deg); opacity: 0; } }
+@keyframes clHalfB { to { transform: translate(14%, 22%) rotate(10deg); opacity: 0; } }
+
+/* Knock-out */
+.cl-fighter.ko { animation: none; }
+.cl-fighter.ko .cl-body { animation: clKO 800ms cubic-bezier(.3,.6,.4,1) forwards; }
+.cl-fighter[data-p="0"].ko .cl-body { --kd: -1; }
+@keyframes clKO { 0% { filter: brightness(4); } 100% { transform: translate(calc(var(--kd, 1) * 40vw), -30vh) rotate(calc(var(--kd, 1) * 540deg)) scale(.25); opacity: 0; } }
+
+/* Banners and text */
+.cl-banner { position: absolute; left: 0; right: 0; top: 2%; text-align: center; z-index: 8; opacity: 0; pointer-events: none; }
+.cl-banner.show { animation: clSlam 340ms cubic-bezier(.2,1.4,.4,1) forwards; }
+.cl-banner b { display: block; font-size: clamp(40px, 13vw, 72px); font-weight: 900; font-style: italic; letter-spacing: .02em; line-height: 1; background: linear-gradient(180deg, #fff 20%, #ffd54f 60%, #ff8f00); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)) drop-shadow(0 0 24px rgba(255,193,7,.45)); }
+.cl-banner small { display: block; margin-top: 8px; font-size: 14px; font-weight: 700; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
+.cl-banner.fight b { background: linear-gradient(180deg, #fff, #e0f7fa 60%, #40c4ff); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)) drop-shadow(0 0 24px rgba(64,196,255,.6)); }
+.cl-banner.ult b, .cl-banner.lose b { background: linear-gradient(180deg, #fff, #ff8a80 50%, #ff1744); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)) drop-shadow(0 0 24px rgba(255,23,68,.6)); }
+.cl-banner.nova b { background: linear-gradient(180deg, #fff, #ffe082 40%, #ff3d00); -webkit-background-clip: text; background-clip: text; }
+.cl-banner.phantom b, .cl-banner.ko b { background: linear-gradient(180deg, #fff, #b388ff 55%, #40c4ff); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.5)) drop-shadow(0 0 26px rgba(124,77,255,.7)); }
+.cl-banner.warn b { font-size: clamp(30px, 9vw, 46px); }
+.cl-banner.warn.show small { animation: clBeat 500ms infinite; color: #ffd740; font-size: 15px; }
+@keyframes clSlam { 0% { opacity: 0; transform: scale(2.6); } 60% { opacity: 1; transform: scale(.94); } 100% { opacity: 1; transform: scale(1); } }
+.cl-timer { position: absolute; left: 50%; top: -8%; transform: translateX(-50%); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 18px; background: rgba(255,255,255,.1); box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); font-variant-numeric: tabular-nums; transition: opacity 250ms; }
+.clash.duo .cl-timer { top: 50%; margin-top: -22px; }
+.clash.duo .cl-banner { top: 50%; transform-origin: center; margin-top: -40px; }
+.cl-dmg { position: absolute; z-index: 9; font-size: 24px; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 1.5px rgba(0,0,0,.7); pointer-events: none; animation: clDmg 760ms cubic-bezier(.2,.9,.3,1) forwards; transform: translate(-50%, -50%); }
+.cl-dmg.crit { color: #ffd740; font-size: 30px; }
+.cl-dmg.big { color: #ff6d00; font-size: 56px; -webkit-text-stroke: 2px #000; }
+@keyframes clDmg { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 20% { opacity: 1; transform: translate(-50%, -70%) scale(1.2); } 100% { opacity: 0; transform: translate(-50%, -190%) scale(.9); } }
+.cl-combo { position: absolute; left: 0; right: 0; bottom: 31%; text-align: center; z-index: 8; font-weight: 900; font-style: italic; font-size: 26px; color: #ffd740; text-shadow: 0 3px 0 rgba(0,0,0,.5); opacity: 0; pointer-events: none; }
+.cl-combo[data-p="1"] { bottom: auto; top: 26%; }
+.clash.duo .cl-combo[data-p="1"] { transform: rotate(180deg); }
+.cl-combo.show { animation: clCombo 700ms ease-out forwards; }
+@keyframes clCombo { 0% { opacity: 0; transform: scale(1.8); } 25% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: translateY(-20px); } }
+.cl-warn { position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; box-shadow: inset 0 0 0 6px rgba(179,136,255,.9), inset 0 0 90px rgba(124,77,255,.6); transition: opacity 200ms; }
+.cl-warn.show { opacity: 1; animation: clBeat 500ms infinite; }
+.cl-flash { position: absolute; inset: 0; z-index: 10; background: #fff; opacity: 0; pointer-events: none; }
+
+/* Low budget: same fight, no extras */
+.clash.lowb .cl-bg { background: #160a26; }
+.clash.lowb .cl-bg::before, .clash.lowb .cl-fighter::before, .clash.lowb .cl-fighter::after { display: none; }
+.clash.lowb .cl-fighter { animation: none; }
+.clash.lowb .cl-body .pc { filter: none !important; }
