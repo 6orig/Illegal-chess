@@ -1,0 +1,345 @@
+/* =============================================================================
+   illChess 2.1: full-screen pages, the draggable glass circle, and five complete design systems.
+   Each design brings its own material, type, shapes, controls, navigation and motion:
+     material (Google)  · M3 tonal surfaces, indicator pill, fade-through
+     apple              · Liquid Glass everywhere, SF type, large titles, push transitions
+     oneui (Samsung)    · big reachable headers, rounded card groups, flat bottom bar
+     fluent (Microsoft) · Mica + Acrylic, small radii, accent underlines
+     nothing            · black / white / red, dot-matrix type, Glyph light strips
+   ============================================================================= */
+
+/* ---------- Full-screen pages (Settings, About) ---------- */
+.scrim.page { padding: 0 !important; place-items: stretch; background: var(--md-surface) !important; animation: none; }
+html.glass .scrim.page { background: transparent !important; }
+html.glass .scrim.page::before {
+  content: ''; position: fixed; inset: 0; z-index: -1;
+  background:
+    radial-gradient(110% 70% at 0% 0%, color-mix(in srgb, var(--md-primary-container) 70%, transparent), transparent 62%),
+    radial-gradient(90% 70% at 100% 100%, color-mix(in srgb, var(--md-tertiary-container) 70%, transparent), transparent 60%),
+    var(--md-surface);
+}
+.scrim.page .dialog {
+  width: 100%; max-width: none; height: 100dvh; max-height: none !important; border-radius: 0 !important; box-shadow: none !important;
+  padding: 0 max(18px, calc((100vw - 720px) / 2)) calc(var(--nav-h, 64px) + 40px) !important;
+  background: transparent !important; border: 0 !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  animation: pageIn 420ms var(--ease-decel) both;
+}
+.scrim.page .dialog::before { display: none; }
+.scrim.page.closing .dialog { animation: pageOut 220ms var(--ease-accel) forwards; }
+@keyframes pageIn { from { opacity: 0; transform: scale(.94); } }
+@keyframes pageOut { to { opacity: 0; transform: scale(.97); } }
+.page-bar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; height: 56px; margin: 0 -8px;
+  padding-top: env(safe-area-inset-top, 0px); box-sizing: content-box;
+}
+.page-bar::before { content: ''; position: absolute; inset: 0 calc(-1 * max(18px, calc((100vw - 720px) / 2)) + 8px); z-index: -1; background: var(--md-surface); opacity: 0; transition: opacity 250ms; }
+.page-bar.scrolled::before { opacity: 1; box-shadow: 0 1px 0 var(--md-outline-variant); }
+.page-bar-title { font-size: 18px; font-weight: 700; opacity: 0; transform: translateY(6px); transition: opacity 250ms, transform 300ms var(--ease-decel); }
+.page-bar.scrolled .page-bar-title { opacity: 1; transform: none; }
+.page-hero { padding: 4px 0 6px; }
+.page-title { font-size: 34px; font-weight: 800; letter-spacing: -.6px; line-height: 1.1; }
+.scrim.page .set-group:first-of-type { margin-top: 10px; }
+.credits-dialog .page-bar-title { opacity: 0; }
+.credits-dialog .page-bar.scrolled .page-bar-title { opacity: 1; }
+/* The floating bar stays on top of pages, on desktop too. */
+html:has(.scrim.page:not([hidden])) .navbar { opacity: 1 !important; pointer-events: auto !important; transform: translateX(-50%) !important; }
+@media (min-width: 900px) { .scrim.page .dialog { padding-top: 12px !important; } }
+
+/* ---------- Home: online card with one-tap actions ---------- */
+.home-online { flex-direction: column; align-items: stretch !important; gap: 12px !important; cursor: pointer; }
+.ho-top { display: flex; align-items: center; gap: 14px; }
+.ho-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ho-actions .btn { width: 100%; height: 44px; padding: 0 10px; }
+
+/* ---------- Floating bar: the draggable glass circle ---------- */
+.navbar { touch-action: none; user-select: none; -webkit-user-select: none; }
+.nav-pill { will-change: transform; }
+.navbar.dragging .nav-pill { transition: width 300ms var(--spring-soft), opacity 200ms, scale 420ms var(--spring), box-shadow 300ms !important; scale: 1.16 1.22; }
+.nav-btn.under .ic { transform: scale(1.22) translateY(-1px) !important; }
+.nav-btn.under { color: var(--md-on-surface); }
+.navbar.dragging .nav-btn.active:not(.under) { color: var(--md-on-surface-variant); }
+.navbar.dragging .nav-btn.active:not(.under) .ic { transform: none; }
+/* Liquid: the circle floats ABOVE the buttons and refracts / magnifies whatever it passes over. */
+html.liquid .nav-pill {
+  z-index: 3; pointer-events: none;
+  background: color-mix(in srgb, var(--md-primary) 7%, rgba(255,255,255,.08));
+  box-shadow: inset 1.5px 1.5px 0 -0.5px rgba(255,255,255,.9), inset -1px -1px 0 -0.5px rgba(255,255,255,.5), inset 0 0 14px rgba(255,255,255,.22), 0 4px 14px rgba(0,0,0,.12);
+}
+html.liquid:not(.lite) .nav-pill { -webkit-backdrop-filter: url(#lg-lens) saturate(1.5); backdrop-filter: url(#lg-lens) saturate(1.5); }
+html.liquid.dark .nav-pill { background: rgba(255,255,255,.08); box-shadow: inset 1.5px 1.5px 0 -0.5px rgba(255,255,255,.45), inset -1px -1px 0 -0.5px rgba(255,255,255,.2), inset 0 0 14px rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.3); }
+html.liquid .navbar.dragging .nav-pill { box-shadow: inset 2px 2px 0 -0.5px rgba(255,255,255,.95), inset -1.5px -1.5px 0 -0.5px rgba(255,255,255,.6), inset 0 0 20px rgba(255,255,255,.3), 0 10px 26px rgba(0,0,0,.2); }
+
+/* =============================================================================
+   MATERIAL YOU (Google)
+   ============================================================================= */
+html[data-design="material"] .navbar { background: var(--md-surface-container); box-shadow: var(--elev-3, 0 6px 20px rgba(0,0,0,.18)); border-radius: 28px; }
+html[data-design="material"] .navbar::after { display: none; }
+html[data-design="material"] .nav-pill { top: 10px; bottom: auto; height: 32px; background: var(--md-secondary-container); box-shadow: none; border-radius: 16px; }
+html[data-design="material"] .nav-btn.active { color: var(--md-on-secondary-container); }
+html[data-design="material"] .nav-btn.active span { color: var(--md-on-surface); }
+html[data-design="material"].bar-mini .nav-pill, html[data-design="material"] .navbar.shrink .nav-pill { top: 5px; height: 32px; }
+html[data-design="material"] .page-title { font-size: 32px; font-weight: 400; letter-spacing: 0; }
+html[data-design="material"] .scrim.page .dialog { animation-name: m3FadeThrough; }
+@keyframes m3FadeThrough { from { opacity: 0; transform: scale(.92); } 40% { opacity: 1; } }
+html[data-design="material"] .set-title { font-size: 14px; letter-spacing: .1px; text-transform: none; font-weight: 600; }
+html[data-design="material"] .home-card, html[data-design="material"] .home-online { border: 0; background: var(--md-surface-container-low); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+
+/* =============================================================================
+   APPLE: Liquid Glass everywhere
+   ============================================================================= */
+html[data-design="apple"] body { font-family: -apple-system, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Inter', system-ui, sans-serif; letter-spacing: -.01em; }
+/* A reusable cheap glass "skin" (no blur, so it is fast everywhere): tint + specular rim + inner glow. */
+html[data-design="apple"] {
+  --ag-fill: color-mix(in srgb, var(--md-surface-container-lowest) 46%, transparent);
+  --ag-rim: inset 1.5px 1.5px 0 -0.5px rgba(255,255,255,.85), inset -1px -1px 0 -0.5px rgba(255,255,255,.4), inset 0 0 0 .5px rgba(255,255,255,.25), inset 0 0 18px rgba(255,255,255,.12);
+  --ag-shadow: 0 8px 24px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.06);
+}
+html[data-design="apple"].dark {
+  --ag-fill: color-mix(in srgb, var(--md-surface-container-high) 42%, transparent);
+  --ag-rim: inset 1.5px 1.5px 0 -0.5px rgba(255,255,255,.35), inset -1px -1px 0 -0.5px rgba(255,255,255,.14), inset 0 0 0 .5px rgba(255,255,255,.1), inset 0 0 18px rgba(255,255,255,.04);
+  --ag-shadow: 0 10px 28px rgba(0,0,0,.45);
+}
+html[data-design="apple"] .home-card, html[data-design="apple"] .home-online, html[data-design="apple"] .panel, html[data-design="apple"] .trash-box,
+html[data-design="apple"] .design, html[data-design="apple"] .cr-stats .cs, html[data-design="apple"] .trophy, html[data-design="apple"] .moves,
+html[data-design="apple"] .coach, html[data-design="apple"] .variant-chip, html[data-design="apple"] .room-card, html[data-design="apple"] .mode-btn,
+html[data-design="apple"] .bot, html[data-design="apple"] .more, html[data-design="apple"] .stats div, html[data-design="apple"] .tips {
+  background: var(--ag-fill) !important; border: 0 !important; box-shadow: var(--ag-rim), var(--ag-shadow) !important;
+}
+html[data-design="apple"] .home-card, html[data-design="apple"] .home-online { border-radius: 30px !important; }
+html[data-design="apple"] .panel { border-radius: 30px; }
+/* Glass buttons: clear capsules with a lit rim; the main action is tinted glass. */
+html[data-design="apple"] .btn, html[data-design="apple"] .chip, html[data-design="apple"] .icon-btn.tonal { border-radius: 999px !important; }
+html[data-design="apple"] .btn.tonal, html[data-design="apple"] .chip, html[data-design="apple"] .home-actions .btn {
+  background: var(--ag-fill) !important; color: var(--md-on-surface) !important; box-shadow: var(--ag-rim), 0 4px 12px rgba(0,0,0,.08) !important; border: 0 !important;
+}
+html[data-design="apple"] .btn.filled, html[data-design="apple"] .fab, html[data-design="apple"] .hc-go {
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--md-primary) 72%, #fff) 0%, color-mix(in srgb, var(--md-primary) 88%, transparent) 60%) !important;
+  box-shadow: inset 1.5px 1.5px 0 -0.5px rgba(255,255,255,.75), inset -1px -1px 0 -0.5px rgba(255,255,255,.35), inset 0 -6px 14px rgba(0,0,0,.12), 0 10px 26px color-mix(in srgb, var(--md-primary) 38%, transparent) !important;
+}
+html[data-design="apple"] .fab { height: 56px; font-weight: 600; }
+html[data-design="apple"] .fab::before { animation: none; background: radial-gradient(60% 120% at 30% 0%, rgba(255,255,255,.45), transparent 60%); transform: none; }
+/* Pressing glass: it swells and brightens, like iOS 26. */
+html[data-design="apple"] .btn:not(:disabled):active, html[data-design="apple"] .chip:active, html[data-design="apple"] .mode-btn:active,
+html[data-design="apple"] .seg button:active, html[data-design="apple"] .home-online:active { scale: 1.06 !important; filter: brightness(1.08); }
+/* Segmented control with a glass thumb. */
+html[data-design="apple"] .seg { border: 0 !important; background: color-mix(in srgb, var(--md-on-surface) 7%, transparent) !important; border-radius: 999px; padding: 3px; height: 38px; box-shadow: inset 0 1px 2px rgba(0,0,0,.08) !important; }
+html[data-design="apple"] .seg button { border: 0 !important; border-radius: 999px; font-weight: 600; font-size: 13px; }
+html[data-design="apple"] .seg button.on { background: var(--ag-fill) !important; color: var(--md-on-surface) !important; box-shadow: var(--ag-rim), 0 3px 10px rgba(0,0,0,.14) !important; }
+html.dark[data-design="apple"] .seg button.on { background: rgba(255,255,255,.16) !important; }
+html[data-design="apple"] .seg button .chk { display: none; }
+/* iOS switch. */
+html[data-design="apple"] .switch { width: 51px; height: 31px; border: 0 !important; border-radius: 16px; background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); }
+html[data-design="apple"] .switch::before { left: 2px; width: 27px; height: 27px; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16); }
+html[data-design="apple"] .switch:checked { background: #34c759 !important; }
+html[data-design="apple"] .switch:checked::before { left: 22px; width: 27px; height: 27px; background: #fff; }
+html[data-design="apple"] .switch:active::before { width: 33px; }
+html[data-design="apple"] .switch:checked:active::before { left: 16px; }
+/* Pages: large title that collapses into a glass top bar; slide in like a navigation push. */
+html[data-design="apple"] .scrim.page .dialog { animation: iosPush 460ms cubic-bezier(.2, .9, .25, 1) both; }
+html[data-design="apple"] .scrim.page.closing .dialog { animation: iosPop 260ms cubic-bezier(.4, 0, .9, .6) forwards; }
+@keyframes iosPush { from { transform: translateX(36%); opacity: 0; } }
+@keyframes iosPop { to { transform: translateX(40%); opacity: 0; } }
+html[data-design="apple"] .page-title { font-size: 34px; font-weight: 700; letter-spacing: -.8px; }
+html[data-design="apple"] .page-bar::before { background: color-mix(in srgb, var(--md-surface) 60%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.8); backdrop-filter: blur(20px) saturate(1.8); }
+html[data-design="apple"] .page-bar-title { position: absolute; left: 50%; translate: -50% 0; font-size: 17px; font-weight: 600; }
+html[data-design="apple"] .page-back { border-radius: 999px; background: var(--ag-fill); box-shadow: var(--ag-rim), 0 4px 12px rgba(0,0,0,.1); }
+html[data-design="apple"] .set-title, html[data-design="apple"] .field-label { text-transform: none; font-size: 13px; letter-spacing: 0; color: var(--md-on-surface-variant); font-weight: 500; }
+html[data-design="apple"] .set-title { padding-left: 14px; }
+/* Inset grouped list rows. */
+html[data-design="apple"] .set-group .list-item { background: var(--ag-fill); box-shadow: var(--ag-rim); border-radius: 14px; padding: 10px 14px; margin: 0 !important; }
+html[data-design="apple"] .nav-btn.active, html[data-design="apple"] .nav-btn.under { color: #007aff; }
+html.dark[data-design="apple"] .nav-btn.active, html.dark[data-design="apple"] .nav-btn.under { color: #0a84ff; }
+html[data-design="apple"] .navbar { padding: 5px; }
+html[data-design="apple"] .nav-pill { top: 5px; bottom: 5px; }
+html[data-design="apple"] .home-brand h1 { font-weight: 700; letter-spacing: -1.5px; }
+html[data-design="apple"] .talk { background: var(--ag-fill) !important; color: var(--md-on-surface) !important; box-shadow: var(--ag-rim), 0 6px 18px rgba(0,0,0,.15) !important; }
+html[data-design="apple"] .talk.mine { background: #007aff !important; color: #fff !important; }
+html[data-design="apple"] .clock { border-radius: 999px; background: var(--ag-fill) !important; box-shadow: var(--ag-rim) !important; }
+html[data-design="apple"] .clock.active { background: var(--md-primary) !important; }
+html[data-design="apple"] .board::before { border-radius: 30px !important; background: var(--ag-fill) !important; box-shadow: var(--ag-rim), 0 18px 50px rgba(0,0,0,.16) !important; border: 0 !important; }
+html[data-design="apple"] .dialog:not(.settings):not(.credits-dialog) { border-radius: 34px !important; background: color-mix(in srgb, var(--md-surface-container-low) 78%, transparent) !important; box-shadow: var(--ag-rim), 0 24px 60px rgba(0,0,0,.25) !important; }
+html[data-design="apple"] .toast { background: var(--ag-fill); color: var(--md-on-surface); box-shadow: var(--ag-rim), 0 14px 40px rgba(0,0,0,.25); -webkit-backdrop-filter: blur(16px) saturate(1.8); backdrop-filter: blur(16px) saturate(1.8); }
+html.lite[data-design="apple"] .toast { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--md-surface-container-high); }
+
+/* =============================================================================
+   ONE UI (Samsung)
+   ============================================================================= */
+html[data-design="oneui"] body { font-family: 'SamsungOne', 'Samsung Sans', 'SEC Roboto Light', 'Roboto Flex', system-ui, sans-serif; }
+/* The One UI signature: a tall header so the title sits low, within thumb reach; it collapses as you scroll. */
+html[data-design="oneui"] .page-hero { min-height: 30vh; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 28px; }
+html[data-design="oneui"] .page-title { font-size: 40px; font-weight: 300; letter-spacing: -.4px; text-align: center; }
+html[data-design="oneui"] .credits-dialog .cr-hero { min-height: 30vh; justify-content: flex-end; padding-bottom: 20px; }
+html[data-design="oneui"] .scrim.page .dialog { animation: ouiIn 380ms cubic-bezier(.22, .25, 0, 1) both; }
+@keyframes ouiIn { from { opacity: 0; transform: translateY(6%); } }
+/* Rounded white card groups on a light grey background, no shadows or borders. */
+html[data-design="oneui"] .set-group { background: var(--md-surface-container-low); border-radius: 26px; padding: 16px; margin-top: 12px; }
+html[data-design="oneui"] .panel, html[data-design="oneui"] .home-card, html[data-design="oneui"] .home-online, html[data-design="oneui"] .trash-box,
+html[data-design="oneui"] .design, html[data-design="oneui"] .moves, html[data-design="oneui"] .coach, html[data-design="oneui"] .mode-btn, html[data-design="oneui"] .bot {
+  border-radius: 26px !important; box-shadow: none !important; border: 0 !important;
+}
+html[data-design="oneui"] .home-card, html[data-design="oneui"] .home-online { background: var(--md-surface-container-low) !important; }
+html[data-design="oneui"] .set-title { text-transform: none; font-size: 14px; letter-spacing: 0; font-weight: 700; color: var(--md-primary); }
+html[data-design="oneui"] .btn, html[data-design="oneui"] .fab, html[data-design="oneui"] .hc-go { border-radius: 26px !important; font-weight: 700; box-shadow: none !important; }
+html[data-design="oneui"] .fab { background: var(--md-primary) !important; }
+html[data-design="oneui"] .fab::before { display: none; }
+html[data-design="oneui"] .seg { border-radius: 22px; border: 0 !important; background: var(--md-surface-container-high) !important; padding: 3px; box-shadow: none !important; }
+html[data-design="oneui"] .seg button { border: 0 !important; border-radius: 20px; }
+html[data-design="oneui"] .seg button.on { background: var(--md-primary) !important; color: var(--md-on-primary) !important; }
+html[data-design="oneui"] .seg button .chk { display: none; }
+html[data-design="oneui"] .switch { border: 0; width: 46px; height: 26px; background: color-mix(in srgb, var(--md-on-surface) 22%, transparent); }
+html[data-design="oneui"] .switch::before { left: 3px; width: 20px; height: 20px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+html[data-design="oneui"] .switch:checked { background: #3e91ff !important; border: 0 !important; }
+html[data-design="oneui"] .switch:checked::before { left: 23px; width: 20px; height: 20px; background: #fff; }
+/* Flat bottom bar with bold selected label and a dot. */
+html[data-design="oneui"] .navbar { background: var(--md-surface-container-low) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: 0 2px 14px rgba(0,0,0,.1) !important; border-radius: 26px; }
+html[data-design="oneui"] .navbar::after { display: none; }
+html[data-design="oneui"] .nav-pill { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); box-shadow: none; border-radius: 20px; }
+html[data-design="oneui"] .nav-btn.active { color: var(--md-on-surface); }
+html[data-design="oneui"] .nav-btn.active span { font-weight: 900; }
+html[data-design="oneui"] .nav-btn.active::after { content: ''; position: absolute; top: 5px; right: 30%; width: 6px; height: 6px; border-radius: 50%; background: #f5502e; }
+html[data-design="oneui"] .home-brand h1 { font-weight: 300; }
+html[data-design="oneui"] .home-brand h1 b { font-weight: 700; }
+/* One UI pop-ups appear at the bottom of the screen. */
+html[data-design="oneui"] .scrim:not(.page) { place-items: end center; padding-bottom: 24px; }
+html[data-design="oneui"] .scrim:not(.page) .dialog { border-radius: 26px !important; }
+
+/* =============================================================================
+   FLUENT (Microsoft): Mica background, Acrylic surfaces, small radii
+   ============================================================================= */
+html[data-design="fluent"] body { font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Selawik', system-ui, sans-serif; }
+html[data-design="fluent"] {
+  --acrylic-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html[data-design="fluent"] .lg, html[data-design="fluent"] .page-bar::before, html[data-design="fluent"] .toast { background-image: var(--acrylic-noise); }
+html[data-design="fluent"] .btn, html[data-design="fluent"] .fab, html[data-design="fluent"] .chip, html[data-design="fluent"] .hc-go, html[data-design="fluent"] .mode-btn, html[data-design="fluent"] .bot { border-radius: 6px !important; }
+html[data-design="fluent"] .btn.tonal, html[data-design="fluent"] .home-actions .btn { background: var(--md-surface-container-lowest) !important; color: var(--md-on-surface) !important; box-shadow: inset 0 0 0 1px var(--md-outline-variant), inset 0 -1px 0 var(--md-outline) !important; }
+html[data-design="fluent"] .fab, html[data-design="fluent"] .btn.filled { box-shadow: inset 0 -1px 0 rgba(0,0,0,.25), 0 2px 4px rgba(0,0,0,.14) !important; background: var(--md-primary) !important; }
+html[data-design="fluent"] .fab { height: 52px; }
+html[data-design="fluent"] .fab::before { display: none; }
+html[data-design="fluent"] .dialog:not(.settings):not(.credits-dialog), html[data-design="fluent"] .panel { border-radius: 8px !important; }
+html[data-design="fluent"] .home-card, html[data-design="fluent"] .home-online, html[data-design="fluent"] .trash-box, html[data-design="fluent"] .design,
+html[data-design="fluent"] .moves, html[data-design="fluent"] .coach, html[data-design="fluent"] .variant-chip {
+  border-radius: 8px !important; border: 1px solid var(--md-outline-variant) !important; box-shadow: 0 2px 4px rgba(0,0,0,.04) !important;
+  background-color: color-mix(in srgb, var(--md-surface-container-lowest) 70%, transparent) !important; background-image: var(--acrylic-noise) !important;
+}
+html[data-design="fluent"] .home-card .hc-art, html[data-design="fluent"] .dz-prev, html[data-design="fluent"] .bo-sq { border-radius: 4px !important; }
+html[data-design="fluent"] .seg { border-radius: 6px; height: 34px; }
+html[data-design="fluent"] .seg button { position: relative; }
+html[data-design="fluent"] .seg button.on { background: var(--md-surface-container-lowest) !important; color: var(--md-on-surface) !important; }
+html[data-design="fluent"] .seg button.on::after { content: ''; position: absolute; left: 32%; right: 32%; bottom: 3px; height: 3px; border-radius: 2px; background: var(--md-primary); animation: fluentLine 300ms cubic-bezier(0, 0, 0, 1); }
+@keyframes fluentLine { from { left: 50%; right: 50%; } }
+html[data-design="fluent"] .seg button .chk { display: none; }
+html[data-design="fluent"] .switch { width: 40px; height: 20px; border-width: 1px; border-radius: 10px; }
+html[data-design="fluent"] .switch::before { left: 3px; width: 12px; height: 12px; }
+html[data-design="fluent"] .switch:checked::before { left: 23px; width: 12px; height: 12px; }
+html[data-design="fluent"] .switch:active::before { width: 16px; height: 12px; }
+html[data-design="fluent"] .navbar { border-radius: 10px; }
+html[data-design="fluent"] .nav-btn, html[data-design="fluent"] .nav-pill { border-radius: 6px; }
+html[data-design="fluent"] .nav-pill { background: color-mix(in srgb, var(--md-on-surface) 6%, transparent); box-shadow: none; }
+html[data-design="fluent"] .nav-pill::after { content: ''; position: absolute; left: 38%; right: 38%; bottom: 2px; height: 3px; border-radius: 2px; background: var(--md-primary); }
+html[data-design="fluent"] .nav-btn.active { color: var(--md-on-surface); }
+html[data-design="fluent"] .squares { border-radius: 4px !important; }
+html[data-design="fluent"] .board::before { border-radius: 10px !important; }
+html[data-design="fluent"] .set-title { text-transform: none; font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--md-on-surface); }
+html[data-design="fluent"] .page-title { font-size: 28px; font-weight: 600; letter-spacing: 0; }
+html[data-design="fluent"] .scrim.page .dialog { animation: fluentIn 330ms cubic-bezier(0, 0, 0, 1) both; }
+@keyframes fluentIn { from { opacity: 0; transform: translateY(40px); } }
+html[data-design="fluent"] .set-group .list-item { border-radius: 6px; background: color-mix(in srgb, var(--md-surface-container-lowest) 70%, transparent); border: 1px solid var(--md-outline-variant); padding: 8px 14px; margin: 0 !important; }
+
+/* =============================================================================
+   NOTHING: black, white, one red. Dot-matrix type, outlines and Glyph lights.
+   ============================================================================= */
+@font-face { font-family: 'Doto'; src: url('../fonts/doto-latin-700-normal.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Doto'; src: url('../fonts/doto-latin-900-normal.woff2') format('woff2'); font-weight: 800 900; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('../fonts/space-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Space Mono'; src: url('../fonts/space-mono-latin-700-normal.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+html[data-design="nothing"] { --n-red: #d71921; --n-line: color-mix(in srgb, var(--md-on-surface) 22%, transparent); --n-dot: color-mix(in srgb, var(--md-on-surface) 13%, transparent); }
+html[data-design="nothing"] body { font-family: 'Space Mono', ui-monospace, monospace; letter-spacing: -.2px; }
+/* Dot-grid wallpaper instead of colour blobs. */
+html[data-design="nothing"] .liquid-bg, html[data-design="nothing"] body { background: var(--md-surface) radial-gradient(circle, var(--n-dot) 1px, transparent 1.4px) 0 0 / 14px 14px !important; }
+html[data-design="nothing"] .blob, html[data-design="nothing"] #homeFloat { display: none !important; }
+/* Dot-matrix headings, numbers and labels. */
+html[data-design="nothing"] .home-brand h1, html[data-design="nothing"] .page-title, html[data-design="nothing"] .page-bar-title, html[data-design="nothing"] .cr-name,
+html[data-design="nothing"] .hc-title, html[data-design="nothing"] .dialog-title, html[data-design="nothing"] .clock, html[data-design="nothing"] .cr-stats b,
+html[data-design="nothing"] .ho-text b, html[data-design="nothing"] .room-code, html[data-design="nothing"] .result-title, html[data-design="nothing"] .fab,
+html[data-design="nothing"] .nav-btn span, html[data-design="nothing"] .vc-text b, html[data-design="nothing"] .tab {
+  font-family: 'Doto', 'Space Mono', monospace !important; font-weight: 900 !important; text-transform: uppercase; letter-spacing: 1px;
+}
+html[data-design="nothing"] .home-brand h1 { font-size: 46px !important; letter-spacing: 2px; }
+html[data-design="nothing"] .home-brand h1 b, html[data-design="nothing"] .cr-name b, html[data-design="nothing"] .topbar-title b { background: none !important; color: var(--md-on-surface) !important; -webkit-text-fill-color: currentColor; }
+html[data-design="nothing"] .home-brand h1::after, html[data-design="nothing"] .cr-name::after { content: ''; display: inline-block; width: .16em; height: .16em; margin-left: .08em; border-radius: 50%; background: var(--n-red); }
+/* Nothing has no colour themes: the app colour picker is hidden. */
+html[data-design="nothing"] #optSeed, html[data-design="nothing"] .seed-label { display: none !important; }
+html[data-design="nothing"] .page-title { font-size: 40px; }
+html[data-design="nothing"] .home-logo, html[data-design="nothing"] .cr-logo { filter: grayscale(1) contrast(1.4); }
+/* Surfaces: flat widgets, no glass, no shadows. */
+html[data-design="nothing"] .home-card, html[data-design="nothing"] .home-online, html[data-design="nothing"] .panel, html[data-design="nothing"] .trash-box,
+html[data-design="nothing"] .design, html[data-design="nothing"] .moves, html[data-design="nothing"] .coach, html[data-design="nothing"] .variant-chip,
+html[data-design="nothing"] .room-card, html[data-design="nothing"] .mode-btn, html[data-design="nothing"] .bot, html[data-design="nothing"] .cr-stats .cs,
+html[data-design="nothing"] .trophy, html[data-design="nothing"] .more, html[data-design="nothing"] .tips, html[data-design="nothing"] .stats div {
+  background: var(--md-surface-container-low) !important; background-image: none !important; border: 1px solid var(--n-line) !important; box-shadow: none !important; border-radius: 22px !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html[data-design="nothing"] .home-card .hc-art { filter: grayscale(1) contrast(1.1); border-radius: 16px !important; }
+html[data-design="nothing"] .hc-tags span, html[data-design="nothing"] .ho-ico, html[data-design="nothing"] .vc-ico, html[data-design="nothing"] .tt-ico { background: transparent !important; color: var(--md-on-surface) !important; border: 1px solid var(--n-line); }
+html[data-design="nothing"] .ho-live { background: transparent; color: var(--n-red); border: 1px solid var(--n-red); }
+/* Buttons: white (or black) pills; red is reserved for the main action and live states. */
+html[data-design="nothing"] .btn, html[data-design="nothing"] .chip, html[data-design="nothing"] .hc-go {
+  border-radius: 999px !important; background: transparent !important; border: 1px solid var(--md-on-surface) !important; color: var(--md-on-surface) !important; box-shadow: none !important;
+  font-family: 'Space Mono', monospace; text-transform: uppercase; letter-spacing: .5px; font-size: 13px;
+}
+html[data-design="nothing"] .btn.filled, html[data-design="nothing"] .hc-go { background: var(--md-on-surface) !important; color: var(--md-surface) !important; }
+html[data-design="nothing"] .fab, html[data-design="nothing"] .ol-quick, html[data-design="nothing"] #homeQuick { background: var(--n-red) !important; border-color: var(--n-red) !important; color: #fff !important; box-shadow: none !important; border-radius: 999px !important; }
+html[data-design="nothing"] .fab::before { display: none; }
+html[data-design="nothing"] .seg { border: 1px solid var(--md-on-surface) !important; background: transparent !important; box-shadow: none !important; }
+html[data-design="nothing"] .seg button { border-color: var(--n-line) !important; font-family: 'Space Mono', monospace; text-transform: uppercase; font-size: 11.5px; }
+html[data-design="nothing"] .seg button.on { background: var(--md-on-surface) !important; color: var(--md-surface) !important; box-shadow: none !important; }
+html[data-design="nothing"] .seg button .chk { display: none; }
+html[data-design="nothing"] .switch { border: 1px solid var(--md-on-surface); background: transparent; }
+html[data-design="nothing"] .switch::before { background: var(--md-on-surface); }
+html[data-design="nothing"] .switch:checked { background: var(--md-on-surface) !important; border-color: var(--md-on-surface) !important; }
+html[data-design="nothing"] .switch:checked::before { background: var(--n-red); }
+html[data-design="nothing"] .set-title, html[data-design="nothing"] .field-label { font-family: 'Space Mono', monospace; text-transform: uppercase; letter-spacing: 1.5px; font-size: 12px; color: var(--md-on-surface-variant); }
+html[data-design="nothing"] .set-title::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--n-red); margin-right: 8px; vertical-align: middle; }
+/* Bottom bar: solid black capsule, dot-matrix labels, red dot under the current tab. */
+html[data-design="nothing"] .navbar { background: var(--md-surface) !important; border: 1px solid var(--n-line); box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+html[data-design="nothing"] .navbar::after { display: none; }
+html[data-design="nothing"] .nav-pill { background: transparent; box-shadow: inset 0 0 0 1px var(--md-on-surface); }
+html[data-design="nothing"] .nav-btn { color: var(--md-on-surface-variant); }
+html[data-design="nothing"] .nav-btn.active, html[data-design="nothing"] .nav-btn.under { color: var(--md-on-surface); }
+html[data-design="nothing"] .nav-btn.active::after { content: ''; position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--n-red); }
+html[data-design="nothing"] .nav-btn span { font-size: 11px; letter-spacing: .5px; }
+/* Board: grey squares printed with a dot-matrix texture. */
+html[data-design="nothing"] .squares::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: radial-gradient(circle, rgba(0,0,0,.16) .9px, transparent 1.3px) 0 0 / 6px 6px; }
+html[data-design="nothing"] .board::before { background: transparent !important; border: 1px solid var(--n-line) !important; box-shadow: none !important; }
+html[data-design="nothing"] .clock { border-radius: 999px; background: transparent !important; border: 1px solid var(--n-line); box-shadow: none !important; }
+html[data-design="nothing"] .clock.active { background: var(--md-on-surface) !important; color: var(--md-surface) !important; }
+html[data-design="nothing"] .clock.low.active { background: var(--n-red) !important; color: #fff !important; }
+html[data-design="nothing"] .talk { background: var(--md-on-surface) !important; color: var(--md-surface) !important; border-radius: 16px !important; box-shadow: none !important; font-family: 'Space Mono', monospace; }
+html[data-design="nothing"] .talk.mine { background: var(--n-red) !important; color: #fff !important; }
+html[data-design="nothing"] .toast { background: var(--md-on-surface); color: var(--md-surface); font-family: 'Space Mono', monospace; }
+html[data-design="nothing"] .toast-ic, html[data-design="nothing"] .trophy.got .tr-ic { background: var(--n-red) !important; color: #fff !important; }
+html[data-design="nothing"] .dialog:not(.settings):not(.credits-dialog) { background: var(--md-surface) !important; border: 1px solid var(--n-line) !important; box-shadow: none !important; }
+html[data-design="nothing"] .page-bar::before { background: var(--md-surface); }
+html[data-design="nothing"] .scrim.page .dialog { animation: nothingIn 260ms steps(6, end) both; }
+@keyframes nothingIn { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+html[data-design="nothing"] .home-card .hc-sub, html[data-design="nothing"] .ho-text small { font-size: 11.5px !important; }
+/* Glyph Interface: light strips around the board flash on moves, captures and big moments. */
+html[data-design="nothing"] .board-wrap { position: relative; }
+html[data-design="nothing"] .board-wrap::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--board-size) + 22px); height: calc(var(--board-size) + 22px); translate: -50% -50%;
+  border-radius: 30px; pointer-events: none; z-index: 4; opacity: 0;
+  background:
+    linear-gradient(var(--g, #fff), var(--g, #fff)) 50% 0 / 34% 3px no-repeat,
+    linear-gradient(var(--g, #fff), var(--g, #fff)) 50% 100% / 34% 3px no-repeat,
+    linear-gradient(var(--g, #fff), var(--g, #fff)) 0 50% / 3px 34% no-repeat,
+    linear-gradient(var(--g, #fff), var(--g, #fff)) 100% 50% / 3px 34% no-repeat;
+  filter: drop-shadow(0 0 6px var(--g, #fff));
+}
+html.light[data-design="nothing"] .board-wrap::after { --g: #000; filter: none; }
+html[data-design="nothing"] .board-wrap.glyph-on::after { animation: glyphFlash 700ms steps(1, end); }
+html[data-design="nothing"] .board-wrap.glyph-on[data-glyph="capture"]::after, html[data-design="nothing"] .board-wrap.glyph-on[data-glyph="heavy"]::after { --g: var(--n-red); }
+html[data-design="nothing"] .board-wrap.glyph-on[data-glyph="heavy"]::after { animation: glyphFlash 1400ms steps(1, end); }
+@keyframes glyphFlash { 0% { opacity: 1; } 18% { opacity: 0; } 30% { opacity: 1; } 55% { opacity: .35; } 75%, 100% { opacity: 0; } }
+html.lite[data-design="nothing"] .board-wrap::after { filter: none; }

@@ -320,88 +320,13 @@ html:not(.lite) .cr-logo { animation: logoBob 5s ease-in-out infinite; }
 /* Dialogs become liquid glass sheets. */
 html.liquid:not(.lite) .dialog { background: color-mix(in srgb, var(--md-surface-container-low) 72%, transparent); }
 
-/* =============================================================================
-   Design systems. Material You is the base; each block reshapes type, corners, controls and surfaces.
-   ============================================================================= */
-
-/* --- Apple (iOS 26 "Liquid Glass"): SF type, capsule shapes, inset grouped lists, iOS switches & segmented controls --- */
-html[data-design="apple"] body { font-family: -apple-system, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Inter', system-ui, sans-serif; letter-spacing: -.01em; }
-html[data-design="apple"] .btn, html[data-design="apple"] .fab, html[data-design="apple"] .hc-go { border-radius: 999px !important; }
-html[data-design="apple"] .fab { height: 56px; font-weight: 600; }
-html[data-design="apple"] .seg { border: 0 !important; background: color-mix(in srgb, var(--md-on-surface) 9%, transparent) !important; border-radius: 10px; padding: 2px; height: 34px; box-shadow: none !important; }
-html[data-design="apple"] .seg button { border: 0 !important; border-radius: 8px; font-weight: 600; font-size: 13px; }
-html[data-design="apple"] .seg button.on { background: var(--md-surface-container-lowest) !important; color: var(--md-on-surface) !important; box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04) !important; }
-html.dark[data-design="apple"] .seg button.on { background: #636366 !important; color: #fff !important; }
-html[data-design="apple"] .seg button .chk { display: none; }
-html[data-design="apple"] .switch { accent-color: #34c759; }
-html[data-design="apple"] .switch:checked { background: #34c759 !important; border-color: #34c759 !important; }
-html[data-design="apple"] .dialog { border-radius: 34px !important; }
-html[data-design="apple"] .panel { border-radius: 26px; }
-html[data-design="apple"] .set-title, html[data-design="apple"] .field-label { text-transform: none; font-size: 13px; letter-spacing: 0; color: var(--md-on-surface-variant); font-weight: 500; }
-html[data-design="apple"] .home-card, html[data-design="apple"] .home-online { border-radius: 26px !important; }
-html[data-design="apple"] .nav-btn.active { color: #007aff; }
-html.dark[data-design="apple"] .nav-btn.active { color: #0a84ff; }
-html[data-design="apple"] .navbar { padding: 4px; }
-html[data-design="apple"] .nav-pill { top: 4px; bottom: 4px; background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
-html[data-design="apple"] .home-brand h1 { font-weight: 700; letter-spacing: -1.5px; }
-html[data-design="apple"] .list-item { border-radius: 12px; }
-
-/* --- Samsung One UI: big bold headers, generous rounded cards, flat surfaces, blue accent --- */
-html[data-design="oneui"] body { font-family: 'SamsungOne', 'Samsung Sharp Sans', 'Roboto Flex', system-ui, sans-serif; }
-html[data-design="oneui"] .home-brand h1 { font-weight: 300; }
-html[data-design="oneui"] .dialog-title, html[data-design="oneui"] .cr-name { font-weight: 300; font-size: 30px; }
-html[data-design="oneui"] .dialog { border-radius: 26px !important; }
-html[data-design="oneui"] .panel, html[data-design="oneui"] .home-card, html[data-design="oneui"] .home-online, html[data-design="oneui"] .trash-box { border-radius: 26px !important; box-shadow: none !important; border: 0 !important; }
-html[data-design="oneui"] .btn, html[data-design="oneui"] .fab { border-radius: 22px !important; font-weight: 700; }
-html[data-design="oneui"] .seg { border-radius: 22px; border: 0 !important; background: var(--md-surface-container-high) !important; }
-html[data-design="oneui"] .seg button { border: 0 !important; border-radius: 22px; }
-html[data-design="oneui"] .seg button.on { background: var(--md-primary) !important; color: var(--md-on-primary) !important; }
-html[data-design="oneui"] .switch:checked { background: #3e91ff !important; border-color: #3e91ff !important; }
-html[data-design="oneui"] .set-title { text-transform: none; font-size: 14px; letter-spacing: 0; color: var(--md-on-surface-variant); }
-html[data-design="oneui"] .nav-pill { background: transparent; box-shadow: none; }
-html[data-design="oneui"] .nav-btn.active { color: var(--md-on-surface); }
-html[data-design="oneui"] .nav-btn.active span { font-weight: 900; }
-html[data-design="oneui"] .nav-btn.active::after { content: ''; position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--md-primary); }
-
-/* --- Microsoft Fluent 2: Segoe UI Variable, small radii, Mica surfaces, accent underline selection --- */
-html[data-design="fluent"] body { font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', 'Selawik', system-ui, sans-serif; }
-html[data-design="fluent"] .btn, html[data-design="fluent"] .fab, html[data-design="fluent"] .chip, html[data-design="fluent"] .hc-go, html[data-design="fluent"] .mode-btn { border-radius: 6px !important; }
-html[data-design="fluent"] .fab { height: 52px; box-shadow: 0 2px 4px rgba(0,0,0,.14), 0 0 2px rgba(0,0,0,.12); }
-html[data-design="fluent"] .dialog, html[data-design="fluent"] .panel { border-radius: 10px !important; }
-html[data-design="fluent"] .home-card, html[data-design="fluent"] .home-online, html[data-design="fluent"] .trash-box, html[data-design="fluent"] .design { border-radius: 10px !important; }
-html[data-design="fluent"] .seg { border-radius: 6px; height: 34px; }
-html[data-design="fluent"] .seg button { position: relative; }
-html[data-design="fluent"] .seg button.on { background: var(--md-surface-container-lowest) !important; color: var(--md-on-surface) !important; }
-html[data-design="fluent"] .seg button.on::after { content: ''; position: absolute; left: 30%; right: 30%; bottom: 3px; height: 3px; border-radius: 2px; background: var(--md-primary); }
-html[data-design="fluent"] .seg button .chk { display: none; }
-html[data-design="fluent"] .navbar { border-radius: 12px; }
-html[data-design="fluent"] .nav-btn, html[data-design="fluent"] .nav-pill { border-radius: 8px; }
-html[data-design="fluent"] .nav-pill::after { content: ''; position: absolute; left: 35%; right: 35%; bottom: 3px; height: 3px; border-radius: 2px; background: var(--md-primary); }
-html[data-design="fluent"] .squares { border-radius: 6px !important; }
-html[data-design="fluent"] .set-title { text-transform: none; font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--md-on-surface); }
-
-/* --- Nothing (Glyph): monochrome, dot-matrix headings, red accent, outlined pills --- */
-html[data-design="nothing"] body { font-family: 'Ndot 55', 'Space Mono', 'Roboto Mono', ui-monospace, monospace; }
-html[data-design="nothing"] .home-brand h1, html[data-design="nothing"] .dialog-title, html[data-design="nothing"] .cr-name, html[data-design="nothing"] .hc-title { text-transform: uppercase; letter-spacing: 2px; font-weight: 400 !important; }
-html[data-design="nothing"] .home-brand h1 b, html[data-design="nothing"] .cr-name b { background: none !important; color: #d71921 !important; -webkit-text-fill-color: #d71921; }
-html[data-design="nothing"] .btn, html[data-design="nothing"] .fab, html[data-design="nothing"] .hc-go { border-radius: 999px !important; background: transparent !important; border: 1.5px solid currentColor !important; color: var(--md-on-surface) !important; box-shadow: none !important; }
-html[data-design="nothing"] .fab, html[data-design="nothing"] .ol-quick { background: #d71921 !important; border-color: #d71921 !important; color: #fff !important; }
-html[data-design="nothing"] .fab::before { display: none; }
-html[data-design="nothing"] .seg { border: 1.5px solid currentColor !important; background: transparent !important; }
-html[data-design="nothing"] .seg button.on { background: var(--md-on-surface) !important; color: var(--md-surface) !important; }
-html[data-design="nothing"] .switch:checked { background: #d71921 !important; border-color: #d71921 !important; }
-html[data-design="nothing"] .nav-btn.active { color: #d71921; }
-html[data-design="nothing"] .nav-pill { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; color: var(--md-on-surface); }
-html[data-design="nothing"] .set-title { color: #d71921; letter-spacing: 2px; }
-html[data-design="nothing"] .home-card, html[data-design="nothing"] .home-online, html[data-design="nothing"] .panel, html[data-design="nothing"] .dialog { border: 1.5px solid color-mix(in srgb, var(--md-on-surface) 30%, transparent) !important; box-shadow: none !important; }
-
-/* ---------- Ultra: every effect on, at a cost ---------- */
+/* ---------- Flagship: richer, but tuned to stay smooth on modern phones ----------
+   Refraction stays on the small floating bar only (big refracting cards re-render every frame
+   while the wallpaper moves, which is what made 2.0's Ultra lag). */
 html.ultra .lg::after { background: radial-gradient(160px 100px at var(--lx, 25%) var(--ly, 0%), rgba(255,255,255,.5), transparent 70%), linear-gradient(180deg, rgba(255,255,255,.28), transparent 50%); }
-html.ultra.liquid .home-card, html.ultra.liquid .home-online, html.ultra.liquid .panel {
-  -webkit-backdrop-filter: blur(6px) saturate(1.8) url(#lg-glass); backdrop-filter: blur(6px) saturate(1.8) url(#lg-glass);
-}
 html.ultra .home-card:hover, html.ultra .home-online:hover { box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,.8), 0 26px 70px rgba(0,0,0,.22); }
-html.ultra .piece { filter: drop-shadow(0 4px 4px rgba(0,0,0,.28)); }
+/* The wallpaper only drifts in Flagship mode; Balanced keeps it still (no constant re-blurring). */
+html:not(.ultra) .blob { animation-play-state: paused !important; }
 
 /* ---------- Budget phones: flat, still, smooth ---------- */
 html.lite .navbar, html.lite .nav-pill, html.lite .nav-btn { transition-duration: 200ms !important; }

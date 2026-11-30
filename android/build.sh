@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 AND="$ROOT/android"
 OUT="$AND/out"
 VERSION_CODE="${1:-1}"
-VERSION_NAME="${2:-2.0}"
+VERSION_NAME="${2:-2.1}"
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 [ -n "$SDK" ] || { echo "ANDROID_HOME is not set" >&2; exit 1; }
 

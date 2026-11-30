@@ -9,6 +9,28 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ✨ New in 2.1
+
+- **Each design is a full design system with its own look and features:**
+  - **Apple:** Liquid Glass everywhere, SF type, large titles, iOS switches and push transitions.
+  - **Google:** Material You tonal surfaces and an indicator pill.
+  - **Samsung One UI:** tall headers you can reach with your thumb, rounded card groups and bottom pop-ups.
+  - **Microsoft Fluent:** Mica and Acrylic surfaces, small corners and accent underlines.
+  - **Nothing:** black, white and red only, dot-matrix type, a dotted board, and **Glyph light strips**
+    that flash around the board on moves and captures.
+- **Drag the glass circle** in the floating bar: hold it and slide left or right. It magnifies the
+  buttons it passes over like a lens, and opens the one you let go on.
+- **Settings and About are full-screen pages.**
+- **Time theme:** the app follows the clock in your time zone. It's warm in the morning, clear at midday,
+  golden in the evening and dark at night.
+- **Smoother:** the old Ultra mode is now **Flagship** and much lighter. Heavy refraction is limited to
+  the floating bar, and the wallpaper stays still unless you're in Flagship mode.
+- **Easier online:**
+  - **Quick match** works with one tap from the home screen.
+  - Room codes are copied for you automatically.
+  - Joining starts as soon as you type or paste a code.
+  - You get a player name automatically.
+
 ## ✨ New in 2.0
 
 - **New name:** Illegal Chess is now **illChess**.

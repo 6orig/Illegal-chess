@@ -46,7 +46,7 @@ jobs:
           else
             unset KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD
           fi
-          android/build.sh "${{ github.run_number }}" "2.0"
+          android/build.sh "${{ github.run_number }}" "2.1"
           cp android/out/IllegalChess.apk android/out/illChess.apk
 
       - uses: actions/upload-artifact@v4
@@ -62,7 +62,7 @@ jobs:
           git push origin :refs/tags/apk-latest || true
           gh release create apk-latest android/out/illChess.apk android/out/IllegalChess.apk \
             --target "$GITHUB_SHA" \
-            --title "illChess 2.0 APK (build ${{ github.run_number }})" \
+            --title "illChess 2.1 APK (build ${{ github.run_number }})" \
             --notes "Download **illChess.apk** below and open it on your Android phone (allow installing from unknown sources if asked).
 
           Built from \`${GITHUB_REF_NAME}\` @ \`${GITHUB_SHA::7}\`."

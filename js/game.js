@@ -38,7 +38,7 @@
   // Fewer particles on weak hardware (low-end phones, software-rendered emulators).
   // Graphics: Budget (static, no blur) / Balanced / Ultra, or Auto (Budget on weak hardware). Set by theme.js.
   let LITE = document.documentElement.classList.contains('lite');
-  let FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.4 : 1;
+  let FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
   const clsColor = (k) => (T && T.classColor(k)) || E.CLASSES[k].color;
   const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -1841,6 +1841,7 @@
   // ---------------------------------------------------------------------------
   // Online multiplayer
   // ---------------------------------------------------------------------------
+  if (!settings.name) { settings.name = 'Player ' + Math.floor(1000 + Math.random() * 9000); saveSettings(); }
   const onlineName = () => (settings.name || '').trim().slice(0, 16) || 'Player';
   const initialAv = (name) => `<span class="initial">${esc((name || '?').trim().charAt(0).toUpperCase() || '?')}</span>`;
 
@@ -1866,6 +1867,10 @@
     const color = settings.color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : settings.color;
     bindRoom(Net.host({ variant: settings.variant, time: Number(settings.time), hostColor: color, rules: { friendly: !!settings.friendly, knightJump: !!settings.knights } }, { name: onlineName() }));
     syncSettingsUI();
+    // One step less: the code is copied right away, ready to paste to your friend.
+    const code = ON && ON.room.code;
+    if (code) copyText(code).then(() => snackbar(`Room code ${code} copied. Send it to your friend!`)).catch(() => {});
+    haptic('confirm');
   }
   function netJoin() {
     const code = Net.cleanCode($('#joinCode').value);
@@ -2051,7 +2056,11 @@
   $('#optName').addEventListener('input', (e) => { settings.name = e.target.value.slice(0, 16); saveSettings(); });
   $('#hostBtn').addEventListener('click', netHost);
   $('#joinBtn').addEventListener('click', netJoin);
-  $('#joinCode').addEventListener('input', (e) => { const v = Net.cleanCode(e.target.value); if (v !== e.target.value) e.target.value = v; });
+  $('#joinCode').addEventListener('input', (e) => {
+    const v = Net.cleanCode(e.target.value);
+    if (v !== e.target.value) e.target.value = v;
+    if (v.length === 6) { e.target.blur(); netJoin(); } // join as soon as the whole code is typed or pasted
+  });
   $('#joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') netJoin(); });
   // Quick match: find a random opponent in the lobby for this variant.
   function netQuick() {
@@ -2098,8 +2107,16 @@
   // Haptics (Android) and trophies
   // ---------------------------------------------------------------------------
   function haptic(kind) {
+    if (kind !== 'tick' && document.documentElement.dataset.design === 'nothing') glyph(kind);
     if (settings.haptics === false) return;
     try { if (window.AndroidBridge && AndroidBridge.haptic) AndroidBridge.haptic(kind); else if (navigator.vibrate && kind !== 'tick') navigator.vibrate(kind === 'heavy' ? 30 : 12); } catch (_) { /* ignore */ }
+  }
+  /** Nothing design: the Glyph light strips around the board flash on moves, captures and wins. */
+  function glyph(kind) {
+    const el = $('.board-wrap'); if (!el) return;
+    el.dataset.glyph = kind;
+    el.classList.remove('glyph-on'); void el.offsetWidth; el.classList.add('glyph-on');
+    clearTimeout(glyph.t); glyph.t = setTimeout(() => el.classList.remove('glyph-on'), kind === 'heavy' ? 1400 : 700);
   }
   document.addEventListener('pointerdown', (e) => {
     const b = e.target.closest && e.target.closest('button, .list-item, .swatch, summary');
@@ -2465,7 +2482,64 @@
   $('#rulesClose').addEventListener('click', () => closeDialog($('#rules')));
   $('#themeClose').addEventListener('click', () => { closeDialog($('#themeDlg')); setTimeout(updateNav, 220); });
   $('#creditsClose').addEventListener('click', () => { closeDialog($('#creditsDlg')); setTimeout(updateNav, 220); });
-  $('#homeOnline').addEventListener('click', () => go('online'));
+  $('#homeOnline').addEventListener('click', (e) => { if (!e.target.closest('button')) go('online'); });
+  $('#homeFriend').addEventListener('click', () => go('online'));
+  $('#homeQuick').addEventListener('click', () => { go('online'); if (G.mode !== 'bot' || G.status !== 'playing') setTimeout(netQuick, 150); });
+
+  // Full-screen pages: the big title collapses into the top bar as you scroll (iOS / One UI style).
+  $$('.scrim.page .dialog').forEach((d) => d.addEventListener('scroll', () => {
+    const bar = $('.page-bar', d); if (bar) bar.classList.toggle('scrolled', d.scrollTop > 36);
+  }, { passive: true }));
+
+  // The floating bar's glass circle: hold it and slide left / right. It works like a lens over the
+  // buttons it passes, and lets go on the nearest one. A plain tap still works as a normal button.
+  (function pillDrag() {
+    const bar = $('#navbar'), pill = $('.nav-pill', bar);
+    const btns = () => $$('.nav-btn', bar);
+    let d = null;
+    const xNow = () => { const m = /translateX\(([-\d.]+)px\)/.exec(pill.style.transform || ''); return m ? Number(m[1]) : 0; };
+    const place = (clientX) => {
+      const x = Math.max(4, Math.min(d.br.width - d.w - 4, clientX - d.br.left - d.w / 2));
+      pill.style.transform = `translateX(${x.toFixed(1)}px)`;
+      const cx = d.br.left + x + d.w / 2;
+      let hit = null;
+      btns().forEach((b) => { const r = b.getBoundingClientRect(); const on = cx >= r.left && cx <= r.right; b.classList.toggle('under', on); if (on) hit = b; });
+      if (hit && hit !== d.hit) { d.hit = hit; haptic('tick'); }
+    };
+    const lift = () => { if (!d || d.lifted) return; d.lifted = true; bar.classList.add('dragging'); haptic('confirm'); };
+    bar.addEventListener('pointerdown', (e) => {
+      const br = bar.getBoundingClientRect();
+      const pr = pill.getBoundingClientRect();
+      d = { id: e.pointerId, x0: e.clientX, br, w: pill.offsetWidth || 64, moved: false, lifted: false, onPill: e.clientX >= pr.left - 6 && e.clientX <= pr.right + 6, hit: null };
+      d.holdT = setTimeout(() => { if (d && !d.moved) { lift(); place(e.clientX); } }, d.onPill ? 160 : 320);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.moved && Math.abs(e.clientX - d.x0) < 8) return;
+      if (!d.moved) { d.moved = true; lift(); try { bar.setPointerCapture(d.id); } catch (_) { /* ignore */ } }
+      place(e.clientX);
+    }, { passive: true });
+    const end = (e) => {
+      if (!d || (e && e.pointerId !== d.id)) return;
+      clearTimeout(d.holdT);
+      const was = d.lifted;
+      bar.classList.remove('dragging');
+      btns().forEach((b) => b.classList.remove('under'));
+      if (was) {
+        // Snap to the button under the circle and open it.
+        const cx = d.br.left + xNow() + d.w / 2;
+        let best = null, bd = 1e9;
+        btns().forEach((b) => { const r = b.getBoundingClientRect(); const dist = Math.abs(r.left + r.width / 2 - cx); if (dist < bd) { bd = dist; best = b; } });
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 400);
+        if (best) go(best.dataset.nav); else updateNav();
+      }
+      d = null;
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  })();
 
   $('#moves').addEventListener('click', (e) => {
     const mv = e.target.closest('.mv');
@@ -2525,7 +2599,8 @@
     $$('#optBoard button').forEach((b) => b.classList.toggle('on', b.dataset.val === st.board));
     $$('#optDesign button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.design || 'material')));
     $$('#optIcon button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.icon || 'green')));
-    const look = st.glass === false ? 'off' : st.look || 'liquid';
+    const look = st.glass === false ? 'off' : st.look || 'auto';
+    $('#todNote').hidden = st.mode !== 'time';
     $$('#optLook button').forEach((b) => b.classList.toggle('on', b.dataset.val === look));
     $$('#optPerf button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.perf || 'auto')));
     $$('#optBar button').forEach((b) => b.classList.toggle('on', b.dataset.val === (st.bar || 'full')));
@@ -2553,7 +2628,7 @@
   $('#optMotion').addEventListener('change', (e) => T.set('motion', e.target.checked));
   T.onChange(() => {
     LITE = document.documentElement.classList.contains('lite');
-    FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.4 : 1;
+    FX = LITE ? 0.45 : document.documentElement.classList.contains('ultra') ? 1.15 : 1;
     if (!$('#themeDlg').hidden) {
       markThemeUI();
       // Keep the swatch morph animation: only toggle classes when the set of swatches is unchanged.

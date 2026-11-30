@@ -19,7 +19,7 @@
   ];
   const KEY = 'illegalchess-theme';
   const bridge = window.AndroidBridge || null;
-  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true, look: 'liquid', design: 'material', perf: 'auto', icon: 'green', bar: 'full' };
+  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true, look: 'auto', design: 'material', perf: 'auto', icon: 'green', bar: 'full' };
   // Board palettes (light square, dark square). 'you' follows the app colour; 'glass' is translucent.
   const BOARDS = [
     { id: 'you', name: 'Match app' },
@@ -39,9 +39,32 @@
     { id: 'fluent', name: 'Fluent', by: 'Microsoft' },
     { id: 'nothing', name: 'Glyph', by: 'Nothing' },
   ];
+  // Each design brings its own material: Apple = liquid glass, Fluent = acrylic, the others are solid.
+  const DESIGN_LOOK = { apple: 'liquid', fluent: 'frosted', material: 'off', oneui: 'off', nothing: 'off' };
+  // Surfaces per design (light, dark). Material You uses the generated scheme as is.
+  const N = (o) => o;
+  const SURFACES = {
+    apple: [N({ surface: '#f2f2f7', lowest: '#ffffff', low: '#ffffff', mid: '#f7f7fa', high: '#ececf1', highest: '#e3e3e8', on: '#000000', onv: '#6c6c70', outline: '#c6c6c8', outlinev: '#d8d8dc' }),
+            N({ surface: '#000000', lowest: '#000000', low: '#1c1c1e', mid: '#1c1c1e', high: '#2c2c2e', highest: '#3a3a3c', on: '#ffffff', onv: '#98989f', outline: '#48484a', outlinev: '#38383a' })],
+    oneui: [N({ surface: '#f6f6f6', lowest: '#ffffff', low: '#fcfcfc', mid: '#ffffff', high: '#efeff1', highest: '#e6e6e9', on: '#010101', onv: '#6b6b6f', outline: '#c9c9cc', outlinev: '#e2e2e5' }),
+            N({ surface: '#010101', lowest: '#000000', low: '#171717', mid: '#1e1e1e', high: '#262626', highest: '#303030', on: '#fafafa', onv: '#9c9c9f', outline: '#4a4a4c', outlinev: '#2c2c2e' })],
+    fluent: [N({ surface: '#f3f3f3', lowest: '#ffffff', low: '#fbfbfb', mid: '#f9f9f9', high: '#efefef', highest: '#e5e5e5', on: '#1a1a1a', onv: '#5f5f5f', outline: '#c4c4c4', outlinev: '#e0e0e0' }),
+             N({ surface: '#202020', lowest: '#1c1c1c', low: '#2b2b2b', mid: '#2d2d2d', high: '#323232', highest: '#3a3a3a', on: '#ffffff', onv: '#c5c5c5', outline: '#5c5c5c', outlinev: '#3d3d3d' })],
+    nothing: [N({ surface: '#f2f2f2', lowest: '#ffffff', low: '#ffffff', mid: '#e9e9e9', high: '#e1e1e1', highest: '#d6d6d6', on: '#000000', onv: '#5c5c5c', outline: '#8c8c8c', outlinev: '#cfcfcf' }),
+              N({ surface: '#000000', lowest: '#000000', low: '#0f0f0f', mid: '#151515', high: '#1d1d1d', highest: '#272727', on: '#ffffff', onv: '#a3a3a3', outline: '#5a5a5a', outlinev: '#2b2b2b' })],
+  };
+  /** Time of day on this phone (its own time zone): night, morning, day or evening. */
+  function timeOfDay(d) {
+    const h = (d || new Date()).getHours();
+    if (h >= 20 || h < 6) return 'night';
+    if (h < 10) return 'morning';
+    if (h < 17) return 'day';
+    return 'evening';
+  }
   const weakDevice = () => (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
   let state = { ...DEFAULTS };
   try { state = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (_) { /* ignore */ }
+  if (state.v !== 3) { state.look = 'auto'; if (state.glass === false) state.glass = true; state.v = 3; } // 2.1: the material now follows the design
 
   const listeners = [];
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
@@ -61,11 +84,13 @@
   function isDark() {
     if (state.mode === 'dark') return true;
     if (state.mode === 'light') return false;
+    if (state.mode === 'time') return timeOfDay() === 'night';
     try { if (bridge && bridge.isNightMode) return !!bridge.isNightMode(); } catch (_) { /* ignore */ }
     return !!(mq && mq.matches);
   }
 
   const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16));
+  const mix = (h1, h2, t) => '#' + hexToRgb(h1).map((v, i) => Math.round(v + (hexToRgb(h2)[i] - v) * t).toString(16).padStart(2, '0')).join('');
   const rgba = (h, a) => `rgba(${hexToRgb(h).join(',')},${a})`;
 
   const CLASS_BASE = {
@@ -80,12 +105,45 @@
     const s = window.M3.scheme(seed, dark);
     const P = s.palettes;
     const root = document.documentElement;
+    const design = state.design || 'material';
+    const S = SURFACES[design] && SURFACES[design][dark ? 1 : 0];
+    if (S) {
+      Object.assign(s, {
+        '--md-surface': S.surface, '--md-background': S.surface, '--md-surface-dim': S.surface, '--md-surface-bright': S.lowest,
+        '--md-surface-container-lowest': S.lowest, '--md-surface-container-low': S.low, '--md-surface-container': S.mid,
+        '--md-surface-container-high': S.high, '--md-surface-container-highest': S.highest, '--md-surface-variant': S.high,
+        '--md-on-surface': S.on, '--md-on-background': S.on, '--md-on-surface-variant': S.onv, '--md-outline': S.outline, '--md-outline-variant': S.outlinev,
+        '--md-inverse-surface': S.on, '--md-inverse-on-surface': S.surface,
+      });
+    }
+    if (design === 'nothing') {
+      // Nothing OS: black, white and one red. No colour anywhere else.
+      const fg = dark ? '#ffffff' : '#000000', bg = dark ? '#000000' : '#ffffff';
+      Object.assign(s, {
+        '--md-primary': fg, '--md-on-primary': bg, '--md-primary-container': dark ? '#262626' : '#e4e4e4', '--md-on-primary-container': fg,
+        '--md-secondary': dark ? '#d9d9d9' : '#262626', '--md-on-secondary': bg, '--md-secondary-container': dark ? '#262626' : '#e4e4e4', '--md-on-secondary-container': fg,
+        '--md-tertiary': '#d71921', '--md-on-tertiary': '#ffffff', '--md-tertiary-container': dark ? '#3b0b0d' : '#ffdad7', '--md-on-tertiary-container': dark ? '#ffb4ae' : '#410003',
+        '--md-error': '#d71921', '--md-on-error': '#ffffff', '--md-inverse-primary': bg, '--md-surface-tint': fg,
+      });
+    }
+    // Time of day: warm the light theme in the morning, gold in the evening, navy at night.
+    const tod = state.mode === 'time' ? timeOfDay() : '';
+    const TINT = { morning: ['#ffd23f', 0.1], day: ['#fff6d5', 0.05], evening: ['#ff8a3d', 0.11], night: ['#22336b', 0.16] }[tod];
+    if (TINT && design !== 'nothing') {
+      for (const k of ['--md-surface', '--md-background', '--md-surface-dim', '--md-surface-bright', '--md-surface-container-lowest', '--md-surface-container-low',
+        '--md-surface-container', '--md-surface-container-high', '--md-surface-container-highest', '--md-surface-variant']) {
+        if (/^#[0-9a-f]{6}$/i.test(s[k])) s[k] = mix(s[k], TINT[0], TINT[1]);
+      }
+    }
     for (const k in s) if (k.startsWith('--md-')) root.style.setProperty(k, s[k]);
 
     // Board
     let light, darkSq, hl, sel, coord;
     const B = BOARDS.find((b) => b.id === state.board);
-    if (B && B.l) {
+    if (design === 'nothing' && state.board === 'you') {
+      light = '#d9d9d9'; darkSq = '#8a8a8a';
+      hl = 'rgba(215,25,33,0.38)'; sel = 'rgba(215,25,33,0.5)';
+    } else if (B && B.l) {
       light = B.l; darkSq = B.d;
       hl = 'rgba(255,255,51,0.5)'; sel = 'rgba(255,255,51,0.62)';
     } else if (state.board === 'glass') {
@@ -122,8 +180,11 @@
     root.classList.toggle('dark', dark);
     root.classList.toggle('light', !dark);
     root.classList.toggle('reduce-motion', !state.motion || !!(rmq && rmq.matches));
-    root.classList.toggle('glass', state.glass !== false);
-    root.classList.toggle('liquid', state.glass !== false && state.look === 'liquid');
+    const look = state.glass === false ? 'off' : !state.look || state.look === 'auto' ? DESIGN_LOOK[design] || 'off' : state.look;
+    root.classList.toggle('glass', look !== 'off');
+    root.classList.toggle('liquid', look === 'liquid');
+    root.dataset.look = look;
+    root.dataset.tod = state.mode === 'time' ? timeOfDay() : '';
     root.classList.toggle('glass-board', state.board === 'glass');
     const lite = state.perf === 'budget' || (state.perf === 'auto' && weakDevice());
     root.classList.toggle('lite', lite);
@@ -152,13 +213,17 @@
     return [s.palettes.primary(isDark() ? 80 : 40), s.palettes.secondary(isDark() ? 70 : 70), s.palettes.tertiary(isDark() ? 70 : 60)];
   }
 
+  // "Time of day" mode follows the clock: check again every minute.
+  let lastTod = timeOfDay();
+  setInterval(() => { const t = timeOfDay(); if (t !== lastTod) { lastTod = t; if (state.mode === 'time') apply(); } }, 60000);
+
   if (mq) {
     const onChange = () => { if (state.mode === 'system') apply(); };
     if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
   }
 
   window.IllegalTheme = {
-    SEEDS, BOARDS, DESIGNS, weakDevice, get lite() { return document.documentElement.classList.contains('lite'); }, get state() { return state; }, set, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
+    SEEDS, BOARDS, DESIGNS, DESIGN_LOOK, timeOfDay, weakDevice, get lite() { return document.documentElement.classList.contains('lite'); }, get state() { return state; }, set, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
     classColor: (k) => classColors[k],
     onChange: (fn) => listeners.push(fn),
     refresh: apply, // called by the Android app when wallpaper colours / night mode change

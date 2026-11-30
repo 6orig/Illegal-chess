@@ -49,3 +49,10 @@ WebSockets: [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker) (`broker.em
 so the game keeps working if one of them is down. These are public test services, so anyone who knows a
 room code could read that room's moves. Nothing personal is sent except the name you type.
 `js/mqtt-lite.js` is a small MQTT client written for this project.
+
+## Fonts for the Nothing design (`fonts/doto-*`, `fonts/space-mono-*`)
+
+| Font | Source | License |
+| --- | --- | --- |
+| Doto | [The Doto Project Authors](https://github.com/oliverlalan/Doto) via @fontsource/doto | [SIL OFL 1.1](https://openfontlicense.org) |
+| Space Mono | Colophon Foundry / Google Fonts via @fontsource/space-mono | [SIL OFL 1.1](https://openfontlicense.org) |
