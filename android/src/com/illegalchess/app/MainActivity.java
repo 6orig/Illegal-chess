@@ -360,7 +360,6 @@ public class MainActivity extends Activity {
         web.onPause();
     }
 
-    @Override
     private void say(String text, float pitch, float rate) {
         try {
             tts.setPitch(Math.max(0.3f, Math.min(2.5f, pitch)));
@@ -392,6 +391,7 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
+    @Override
     protected void onResume() {
         super.onResume();
         web.onResume();
