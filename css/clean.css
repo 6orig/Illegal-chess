@@ -32,3 +32,12 @@
 /* Home: Settings lives in the floating bar, so only "Rules" stays, clear of the bar */
 .home-actions { margin-bottom: 104px; }
 .home-actions .btn { background: transparent !important; box-shadow: none !important; color: var(--md-primary) !important; }
+
+/* Bar circle sliders (Settings > Glass) */
+.lens-ctl { display: grid; gap: 4px; padding: 4px 0 2px; }
+.lens-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 48px; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; font-weight: 600; }
+.lens-row input { width: 100%; accent-color: var(--md-primary); margin: 0; }
+.lens-row output { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--md-on-surface-variant); }
+#lensReset { justify-self: end; }
+/* the circle's height / top come from JS (user size); keep its look per design */
+.nav-pill { transition: transform 460ms cubic-bezier(.2, .9, .25, 1), width 460ms cubic-bezier(.2, .9, .25, 1), height 300ms ease, top 300ms ease, opacity 300ms !important; }

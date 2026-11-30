@@ -19,6 +19,15 @@
   'use strict';
   const HP = 100, TAP = 3.4, CRIT = 0.12, LIMIT = 15000, ULT_AT = 35;
   const NOVA_CD = 8000, PHANTOM_CD = 10000, NOVA_CHARGE = 650, NOVA_DMG = 60, STANCE = 3000;
+  const TSTOP_CD = 12000, TSTOP_DUR = 2500, DRAIN_CD = 11000, DRAIN_AMT = 22, METEOR_DMG = 7, METEORS = 5, MAX_PARTS = 320;
+  // Ultimate moves (unlocked at low health): id, name, hint, icon, cooldown
+  const ULTS = [
+    ['nova', 'NOVA', 'Huge hit', '✸', NOVA_CD],
+    ['phantom', 'PHANTOM', '3s counter', '◐', PHANTOM_CD],
+    ['tstop', 'TIME STOP', 'Freeze them', '⧗', TSTOP_CD],
+    ['drain', 'DRAIN', 'Steal HP', '♥', DRAIN_CD],
+  ];
+  const CD = { nova: NOVA_CD, phantom: PHANTOM_CD, tstop: TSTOP_CD, drain: DRAIN_CD, meteor: 1 };
   const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 6 };
   const NAME = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
   const now = () => performance.now();
@@ -62,9 +71,9 @@
         o.frequency.setValueAtTime(90, t); o.frequency.exponentialRampToValueAtTime(30, t + 0.8);
         og.gain.setValueAtTime(0.6, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
         o.connect(og); og.connect(actx.destination); o.start(t); o.stop(t + 0.9);
-      } else if (kind === 'charge' || kind === 'warp' || kind === 'ult') {
-        const o = actx.createOscillator(); o.type = kind === 'warp' ? 'sine' : 'sawtooth';
-        const [a, b, len] = kind === 'charge' ? [120, 900, 0.65] : kind === 'warp' ? [1400, 200, 0.5] : [440, 880, 0.35];
+      } else if (kind === 'charge' || kind === 'warp' || kind === 'ult' || kind === 'tstop' || kind === 'drain' || kind === 'resume') {
+        const o = actx.createOscillator(); o.type = kind === 'warp' || kind === 'drain' ? 'sine' : kind === 'tstop' || kind === 'resume' ? 'square' : 'sawtooth';
+        const [a, b, len] = { charge: [120, 900, 0.65], warp: [1400, 200, 0.5], ult: [440, 880, 0.35], tstop: [900, 50, 0.8], resume: [50, 900, 0.45], drain: [180, 760, 0.6] }[kind];
         o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len);
         const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
         o.connect(f); f.connect(g);
@@ -94,6 +103,7 @@
   function burst(x, y, n, opts) {
     if (S && S.o.lowb) return;
     opts = opts || {};
+    n = Math.min(n, MAX_PARTS - parts.length);
     const cols = opts.colors || ['#fff7c2', '#ffd54f', '#ff9800', '#ffffff'];
     for (let i = 0; i < n; i++) {
       const a = opts.dir != null ? opts.dir + rnd(-0.9, 0.9) : rnd(0, Math.PI * 2);
@@ -161,22 +171,30 @@
       <div class="cl-hud cl-hud-top" data-p="1">
         <div class="cl-name"><span class="cl-nm"></span><span class="cl-mult"></span></div>
         <div class="cl-hp"><i class="cl-hp-ghost"></i><i class="cl-hp-fill"></i><b class="cl-hp-num">100</b></div>
+        <div class="cl-pow"><i></i></div>
         <div class="cl-ults"></div>
+        <div class="cl-spec"></div>
         <div class="cl-tapzone-label">TAP!</div>
       </div>
       <div class="cl-arena">
         <div class="cl-fighter" data-p="0"><div class="cl-body"></div><div class="cl-stance"></div></div>
         <div class="cl-fighter" data-p="1"><div class="cl-body"></div><div class="cl-stance"></div></div>
-        <div class="cl-slash"></div>
+
         <div class="cl-banner"><b></b><small></small></div>
         <div class="cl-timer"></div>
       </div>
       <div class="cl-hud cl-hud-bot" data-p="0">
         <div class="cl-tapzone-label">TAP! TAP! TAP!</div>
+        <div class="cl-spec"></div>
         <div class="cl-ults"></div>
+        <div class="cl-pow"><i></i></div>
         <div class="cl-hp"><i class="cl-hp-ghost"></i><i class="cl-hp-fill"></i><b class="cl-hp-num">100</b></div>
         <div class="cl-name"><span class="cl-nm"></span><span class="cl-mult"></span></div>
       </div>
+      <div class="cl-slash"></div>
+      <div class="cl-beam"></div>
+      <div class="cl-tswave"></div>
+      <div class="cl-vs"><div class="cl-vs-p a"><div class="cl-vs-pc"></div><b></b><small></small></div><div class="cl-vs-p b"><div class="cl-vs-pc"></div><b></b><small></small></div><div class="cl-vs-x">VS</div></div>
       <div class="cl-warn"></div>
       <div class="cl-combo"></div>
       <div class="cl-flash"></div>`;
@@ -215,6 +233,7 @@
   }
   function floatText(p, text, cls) {
     if (S.o.lowb && cls !== 'big') return;
+    if (root.childElementCount > 40 && cls !== 'big') return; // too many numbers on screen already
     const [x, y, w] = center(p);
     const el = document.createElement('div');
     el.className = 'cl-dmg ' + (cls || '');
@@ -250,14 +269,16 @@
   function hit(p, tx, ty) {
     if (S.phase !== 'fight') return;
     const q = other(p);
-    if (S.busy[p]) return; // charging Nova or in Phantom stance
+    if (S.busy[p] || S.frozen[p] > now()) return; // charging / in a stance / frozen by Time Stop
     if (S.stance[q] > now()) { counter(q, p); return; } // attacked into a Phantom stance
     const crit = Math.random() < CRIT;
     const dmg = TAP * S.mult[p] * (crit ? 2 : 1);
     S.taps[p]++;
     S.combo[p] = now() - S.lastTap[p] < 260 ? S.combo[p] + 1 : 1;
     S.lastTap[p] = now();
-    damage(q, dmg);
+    if (S.tstop[p] > now()) S.pend[q] += dmg; // time is stopped: the hits pile up and land together
+    else damage(q, dmg);
+    addPower(p, crit ? 9 : 4);
     // Effects: lunge, impact, knockback
     const f = fighter(p).querySelector('.cl-body');
     if (!S.o.lowb) {
@@ -286,32 +307,52 @@
     if (S.hp[p] <= 0) finish(other(p), 'ko');
   }
   function renderHp(p) {
-    const h = hud(p);
-    const pct = Math.max(0, S.hp[p]) / HP * 100;
-    h.querySelector('.cl-hp-fill').style.width = pct + '%';
-    h.querySelector('.cl-hp-ghost').style.width = pct + '%';
-    h.querySelector('.cl-hp-num').textContent = Math.ceil(S.hp[p]);
-    h.classList.toggle('low', S.hp[p] <= ULT_AT);
-    root.classList.toggle('danger-' + p, S.hp[p] <= ULT_AT);
+    const e = S.el[p];
+    const pct = (Math.max(0, S.hp[p]) / HP * 100).toFixed(1) + '%';
+    e.fill.style.width = pct;
+    e.ghost.style.width = pct;
+    const num = Math.ceil(S.hp[p]);
+    if (e.num._v !== num) { e.num._v = num; e.num.textContent = num; }
+    const low = S.hp[p] <= ULT_AT;
+    if (e.low !== low) { e.low = low; e.hud.classList.toggle('low', low); root.classList.toggle('danger-' + p, low); }
   }
+  // Power meter: every hit charges it; full = METEOR STORM (any health)
+  function addPower(p, v) {
+    if (S.power[p] >= 100) return;
+    S.power[p] = Math.min(100, S.power[p] + v);
+    renderPow(p);
+    if (S.power[p] >= 100) {
+      S.el[p].spec.innerHTML = `<button class="cl-ult cl-special" data-u="meteor"><span class="cl-ult-ic">☄</span><b>METEOR STORM</b><small>Power full!</small></button>`;
+      if (!isBot(p)) { sfx('ult'); if (S.o.haptic) S.o.haptic('confirm'); }
+    }
+  }
+  function renderPow(p) {
+    S.el[p].pow.style.transform = `scaleX(${(S.power[p] / 100).toFixed(3)})`;
+    S.el[p].pow.parentNode.classList.toggle('full', S.power[p] >= 100);
+    if (S.power[p] < 100) S.el[p].spec.innerHTML = '';
+  }
+  function heal(p, v) { S.hp[p] = Math.min(HP, S.hp[p] + v); renderHp(p); }
 
   // --- Ultimate ---------------------------------------------------------------
   function unlockUlt(p) {
     S.ult[p] = true;
     const h = hud(p);
-    h.querySelector('.cl-ults').innerHTML =
-      `<button class="cl-ult nova" data-u="nova"><span class="cl-ult-ic">✸</span><b>NOVA</b><small>Huge hit</small><i class="cl-cd"></i></button>` +
-      `<button class="cl-ult phantom" data-u="phantom"><span class="cl-ult-ic">◐</span><b>PHANTOM</b><small>3s counter</small><i class="cl-cd"></i></button>`;
+    h.querySelector('.cl-ults').innerHTML = ULTS.map(([id, nm, hint, ic]) =>
+      `<button class="cl-ult ${id}" data-u="${id}"><span class="cl-ult-ic">${ic}</span><b>${nm}</b><small>${hint}</small><i class="cl-cd"></i></button>`).join('');
     h.classList.add('ult-on');
     fighter(p).classList.add('ultimate');
     sfx('ult');
     banner('ULTIMATE', isBot(p) ? 'Your opponent is desperate…' : 'Low health! Your ultimate moves are ready', 'ult', 1300);
     if (S.o.haptic && !isBot(p)) S.o.haptic('confirm');
   }
-  function ready(p, u) { return S.ult[p] && S.cd[p][u] <= now() && !S.busy[p] && S.phase === 'fight'; }
+  function ready(p, u) {
+    if (S.phase !== 'fight' || S.busy[p] || S.frozen[p] > now()) return false;
+    if (u === 'meteor') return S.power[p] >= 100;
+    return S.ult[p] && S.cd[p][u] <= now();
+  }
   function useUlt(p, u) {
     if (!ready(p, u)) return;
-    if (u === 'nova') nova(p); else phantom(p);
+    ({ nova, phantom, tstop: timeStop, drain, meteor })[u](p);
   }
   function nova(p) {
     const q = other(p);
@@ -324,9 +365,10 @@
     const [x, y] = center(p);
     let n = 0;
     const iv = setInterval(() => { if (!S || ++n > 10) { clearInterval(iv); return; } converge(x, y, n % 2 ? '#ffca28' : '#ff7043'); }, 60);
-    S.timers.push(setTimeout(() => {
+    const land = () => {
       clearInterval(iv);
-      if (!S || S.phase !== 'fight') return;
+      if (!S || S.phase === 'done') return;
+      if (S.phase !== 'fight' || S.frozen[p] > now()) { S.timers.push(setTimeout(land, 150)); return; } // wait out a cutscene / Time Stop
       f.classList.remove('charging');
       S.busy[p] = null;
       if (S.stance[q] > now()) { counter(q, p); return; } // Nova into a Phantom: countered
@@ -349,7 +391,8 @@
         if (S.o.haptic) S.o.haptic('capture');
         damage(q, NOVA_DMG);
       }, 180));
-    }, NOVA_CHARGE));
+    };
+    S.timers.push(setTimeout(land, NOVA_CHARGE));
   }
   function phantom(p) {
     S.cd[p].phantom = now() + PHANTOM_CD;
@@ -434,6 +477,138 @@
     }, lowb ? 400 : 1700));
   }
 
+  // --- TIME STOP: the world freezes (colours invert) for 2.5 s. The opponent can't act, and your hits
+  // pile up and all land at once (+25%) when time resumes. Goes straight through a Phantom stance.
+  function timeStop(p) {
+    const q = other(p);
+    S.cd[p].tstop = now() + TSTOP_CD;
+    if (S.busy[q] === 'phantom') { S.busy[q] = null; S.stance[q] = 0; fighter(q).classList.remove('phantom'); $('.cl-warn').classList.remove('show'); }
+    const intro = S.o.lowb ? 150 : 650;
+    S.frozen[q] = now() + intro + TSTOP_DUR;
+    S.tstop[p] = S.frozen[q];
+    S.pend[q] = 0;
+    S.phase = 'cinematic';
+    sfx('tstop');
+    const [x, y] = center(p);
+    const wave = $('.cl-tswave');
+    wave.style.left = x + 'px'; wave.style.top = y + 'px';
+    restart(wave, 'go');
+    banner('TIME STOP', isBot(p) ? 'You are frozen!' : 'The world stops. Hit them!', 'tstop', 1200);
+    S.timers.push(setTimeout(() => {
+      if (!S || S.phase === 'done') return;
+      S.phase = 'fight';
+      root.classList.add('timestop');
+      fighter(q).classList.add('frozen');
+    }, intro));
+    S.timers.push(setTimeout(() => {
+      if (!S || S.phase === 'done') return;
+      root.classList.remove('timestop');
+      fighter(q).classList.remove('frozen');
+      wave.classList.remove('go');
+      S.tstop[p] = 0; S.frozen[q] = 0;
+      sfx('resume');
+      const dmg = S.pend[q] * 1.25;
+      S.pend[q] = 0;
+      if (dmg > 0) {
+        const [qx, qy] = center(q);
+        burst(qx, qy, 70, { big: true, max: 15, colors: ['#ffffff', '#80deea', '#ffd740', '#ff4081'] });
+        ring(qx, qy, '#80deea', innerWidth * 0.5, 8);
+        shake(16); sfx('boom');
+        restart(fighter(q), 'blasted');
+        floatText(q, '-' + Math.round(dmg), 'big');
+        banner('TIME RESUMES', 'Every hit lands at once', 'tstop', 900);
+        if (S.o.haptic) S.o.haptic('capture');
+        damage(q, dmg);
+      }
+    }, intro + TSTOP_DUR));
+  }
+
+  // --- DRAIN: a life-steal beam. Counts as an attack (a Phantom counters it).
+  function drain(p) {
+    const q = other(p);
+    S.cd[p].drain = now() + DRAIN_CD;
+    if (S.stance[q] > now()) { counter(q, p); return; }
+    S.busy[p] = 'drain';
+    sfx('drain');
+    const [ax, ay] = center(p), [bx, by] = center(q);
+    const beam = $('.cl-beam');
+    beam.style.left = bx + 'px'; beam.style.top = by + 'px';
+    beam.style.width = Math.hypot(ax - bx, ay - by) + 'px';
+    beam.style.transform = `translateY(-50%) rotate(${Math.atan2(ay - by, ax - bx)}rad)`;
+    restart(beam, 'go');
+    fighter(q).classList.add('drained');
+    banner('DRAIN', isBot(p) ? 'Your health is being stolen!' : 'Life steal', 'drain', 900);
+    if (!S.o.lowb) {
+      let n = 0;
+      const iv = setInterval(() => {
+        if (!S || ++n > 9) { clearInterval(iv); return; }
+        for (let i = 0; i < 3; i++) parts.push({ x: bx + rnd(-20, 20), y: by + rnd(-20, 20), tx: ax, ty: ay, life: 1, decay: 0.03, size: rnd(2.5, 5), c: i % 2 ? '#ff4081' : '#ff80ab', k: 'in' });
+        loop();
+      }, 60);
+      S.timers.push(iv);
+    }
+    S.timers.push(setTimeout(() => {
+      if (!S || S.phase === 'done') return;
+      S.busy[p] = null;
+      fighter(q).classList.remove('drained');
+      heal(p, DRAIN_AMT);
+      floatText(p, '+' + DRAIN_AMT, 'heal');
+      floatText(q, '-' + DRAIN_AMT, 'big');
+      ring(ax, ay, '#ff4081', 110, 5);
+      if (S.o.haptic) S.o.haptic('capture');
+      damage(q, DRAIN_AMT);
+    }, 650));
+  }
+
+  // --- METEOR STORM (power meter full): a cutscene. The sky turns red, the camera zooms in and five
+  // meteors rain down on the opponent.
+  function meteor(p) {
+    const q = other(p);
+    S.power[p] = 0; renderPow(p);
+    if (S.stance[q] > now()) { counter(q, p); return; }
+    S.phase = 'cinematic';
+    root.classList.add('cine', 'sky');
+    banner('METEOR STORM', `${S.label[p]} calls down the sky`, 'meteor', 1300);
+    sfx('ult');
+    const arena = $('.cl-arena');
+    if (!S.o.lowb) {
+      arena.style.transformOrigin = q === 0 ? '25% 75%' : '75% 75%';
+      S.zoom = arena.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)' }], { duration: 700, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'forwards' });
+    }
+    const t0 = S.o.lowb ? 150 : 550, gap = S.o.lowb ? 120 : 230;
+    for (let i = 0; i < METEORS; i++) S.timers.push(setTimeout(() => dropMeteor(q, i === METEORS - 1), t0 + i * gap));
+    S.timers.push(setTimeout(() => {
+      if (!S) return;
+      root.classList.remove('cine', 'sky');
+      if (S.zoom) { S.zoom.cancel(); S.zoom = null; }
+      if (S.phase === 'cinematic') S.phase = 'fight';
+    }, t0 + METEORS * gap + 450));
+  }
+  function dropMeteor(q, last) {
+    if (!S || S.phase === 'done') return;
+    const [x, y, w] = center(q);
+    const tx = x + rnd(-w * 0.3, w * 0.3), ty = y + rnd(-w * 0.25, w * 0.2);
+    const m = document.createElement('div');
+    m.className = 'cl-meteor';
+    m.style.left = tx + 'px'; m.style.top = ty + 'px';
+    root.appendChild(m);
+    const dur = S.o.lowb ? 120 : 330;
+    m.animate([{ transform: `translate(${innerWidth * 0.55}px, ${-innerHeight * 0.6}px) scale(.6)` }, { transform: 'translate(0,0) scale(1.1)' }], { duration: dur, easing: 'cubic-bezier(.5,0,.9,.6)' });
+    S.timers.push(setTimeout(() => {
+      m.remove();
+      if (!S || S.phase === 'done') return;
+      burst(tx, ty, last ? 60 : 26, { big: true, max: last ? 15 : 10, colors: ['#fff3e0', '#ffcc80', '#ff6d00', '#d50000'] });
+      ring(tx, ty, last ? '#fff' : '#ff9100', last ? innerWidth * 0.55 : 120, last ? 9 : 5);
+      shake(last ? 20 : 9);
+      flash(last ? 0.8 : 0.25, last ? 420 : 160, '#ffe0b2');
+      sfx(last ? 'boom' : 'crit');
+      restart(fighter(q), last ? 'blasted' : 'hurt');
+      floatText(q, '-' + METEOR_DMG, last ? 'big' : 'crit');
+      if (S.o.haptic) S.o.haptic(last ? 'capture' : 'tick');
+      damage(q, METEOR_DMG * (last ? 1.4 : 1));
+    }, dur));
+  }
+
   // --- Bot -------------------------------------------------------------------
   function botLoop() {
     if (!S || S.bot == null) return;
@@ -445,9 +620,14 @@
         // Respect the human's Phantom only if it read it.
         const humanStance = S.stance[q] > now();
         if (!S.paused && !(humanStance && S.botRead)) {
-          if (S.ult[p] && !S.busy[p] && Math.random() < 0.06) {
-            if (ready(p, 'nova') && (S.hp[q] <= NOVA_DMG + 10 || Math.random() < 0.5)) useUlt(p, 'nova');
-            else if (ready(p, 'phantom')) useUlt(p, 'phantom');
+          if (!S.busy[p] && Math.random() < 0.07) {
+            if (ready(p, 'meteor')) useUlt(p, 'meteor');
+            else if (S.ult[p]) {
+              const can = ULTS.map((u) => u[0]).filter((u) => ready(p, u));
+              if (can.includes('nova') && S.hp[q] <= NOVA_DMG + 10) useUlt(p, 'nova');
+              else if (can.includes('drain') && S.hp[p] < 22) useUlt(p, 'drain');
+              else if (can.length) useUlt(p, can[Math.floor(Math.random() * can.length)]);
+            }
           }
           if (!S.busy[p]) hit(p);
         }
@@ -463,19 +643,35 @@
     const loser = other(winner);
     root.classList.remove('slowmo');
     $('.cl-warn').classList.remove('show');
-    if (!already && how !== 'time') {
-      const [x, y] = center(loser);
-      burst(x, y, 60, { big: true, max: 13 });
-      ring(x, y, '#fff', 200, 6);
-      sfx('boom');
-      shake(12);
-      fighter(loser).classList.add('ko');
+    root.classList.remove('timestop', 'cine', 'sky');
+    // K.O. cutscene: freeze frame, the camera snaps onto the loser, then they're blasted away.
+    const freeze = !already && how !== 'time' && !S.o.lowb ? 480 : 0;
+    if (freeze) {
+      const arena = $('.cl-arena');
+      arena.style.transformOrigin = loser === 0 ? '25% 75%' : '75% 75%';
+      arena.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }], { duration: freeze, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'forwards' });
+      root.classList.add('koframe');
+      banner('K.O.', '', 'ko', 0);
+      sfx('slash');
+      flash(0.7, 200, '#ffffff');
     }
-    if (how === 'time') fighter(loser).classList.add('ko');
+    setTimeout(() => {
+      if (!S) return;
+      root.classList.remove('koframe');
+      if (!already && how !== 'time') {
+        const [x, y] = center(loser);
+        burst(x, y, 60, { big: true, max: 13 });
+        ring(x, y, '#fff', 200, 6);
+        sfx('boom');
+        shake(12);
+        fighter(loser).classList.add('ko');
+      }
+      if (how === 'time') fighter(loser).classList.add('ko');
+    }, freeze);
     const youWon = S.bot == null ? null : winner !== S.bot;
     const title = S.bot == null ? (S.colorOf[winner] === 'w' ? 'WHITE WINS' : 'BLACK WINS') : youWon ? 'VICTORY' : 'DEFEAT';
     const sub = (how === 'time' ? 'Time! More health wins. ' : '') + `${S.label[winner]} takes the ${S.label[loser].toLowerCase()}`;
-    setTimeout(() => { if (S) banner(title, sub, youWon === false ? 'lose' : 'win', 0); }, already ? 0 : 350);
+    setTimeout(() => { if (S) banner(title, sub, youWon === false ? 'lose' : 'win', 0); }, already ? 0 : freeze + 300);
     const res = S.roleOf[winner];
     const resolve = S.resolve;
     setTimeout(() => {
@@ -484,11 +680,14 @@
         cleanup();
         resolve(res);
       }, S && S.o.lowb ? 10 : 320);
-    }, already ? 1300 : 1700);
+    }, already ? 1200 : freeze + 1400);
   }
   function cleanup() {
     if (S) S.timers.forEach(clearTimeout);
     clearInterval(S && S.tickIv);
+    if (S) S.timers.forEach(clearInterval);
+    const ar = root.querySelector('.cl-arena'); ar.getAnimations().forEach((a) => a.cancel());
+    root.querySelectorAll('.cl-meteor, .cl-dmg').forEach((e) => e.remove());
     S = null;
     parts = [];
     if (raf) cancelAnimationFrame(raf);
@@ -512,7 +711,9 @@
         bot: o.human ? 1 : null,
         hp: [HP, HP], mult: pieces.map((pc) => 0.85 + 0.05 * (VAL[pc.type] != null ? VAL[pc.type] : (o.value && o.value(pc.type)) || 3)),
         taps: [0, 0], combo: [0, 0], lastTap: [0, 0],
-        ult: [false, false], cd: [{ nova: 0, phantom: 0 }, { nova: 0, phantom: 0 }], busy: [null, null], stance: [0, 0],
+        ult: [false, false], cd: [0, 1].map(() => ({ nova: 0, phantom: 0, tstop: 0, drain: 0, meteor: 0 })), busy: [null, null], stance: [0, 0],
+        power: [0, 0], frozen: [0, 0], tstop: [0, 0], pend: [0, 0],
+        el: [0, 1].map((p) => { const h = hud(p); return { hud: h, fill: h.querySelector('.cl-hp-fill'), ghost: h.querySelector('.cl-hp-ghost'), num: h.querySelector('.cl-hp-num'), pow: h.querySelector('.cl-pow i'), spec: h.querySelector('.cl-spec'), low: null }; }),
         timers: [], botRead: false,
         roleOf: atkBottom ? ['attacker', 'defender'] : ['defender', 'attacker'],
         colorOf: pieces.map((pc) => pc.color),
@@ -530,16 +731,24 @@
         const h = hud(p);
         h.className = 'cl-hud ' + (p ? 'cl-hud-top' : 'cl-hud-bot');
         h.querySelector('.cl-ults').innerHTML = '';
+        renderPow(p);
         const who = S.bot == null ? (pieces[p].color === 'w' ? 'White' : 'Black') : p === S.bot ? (o.botName || 'Bot') : 'You';
         const role = S.roleOf[p] === 'attacker' ? 'attacks' : 'defends';
         h.querySelector('.cl-nm').textContent = `${who} · ${S.label[p]} ${role}`;
         h.querySelector('.cl-mult').textContent = '×' + S.mult[p].toFixed(2);
         renderHp(p);
+        // VS cutscene panels: a = top player, b = bottom player
+        const vp = $('.cl-vs-p.' + (p ? 'a' : 'b'));
+        vp.querySelector('.cl-vs-pc').innerHTML = o.pc(pieces[p].color, pieces[p].type);
+        vp.querySelector('b').textContent = who;
+        vp.querySelector('small').textContent = `${S.label[p]} · ${role}`;
       }
       $('.cl-timer').textContent = '15';
-      banner('CLASH!', `${S.label[atkBottom ? 0 : 1]} vs ${S.label[atkBottom ? 1 : 0]}`, 'intro', 0);
       sfx('charge');
-      S.timers.push(setTimeout(() => { if (!S) return; banner('FIGHT!', S.bot == null ? 'Both players: tap your half of the screen!' : 'Tap anywhere, as fast as you can!', 'fight', 900); sfx('crit'); }, o.lowb ? 300 : 1100));
+      const vs = $('.cl-vs');
+      if (o.lowb) banner('CLASH!', `${S.label[atkBottom ? 0 : 1]} vs ${S.label[atkBottom ? 1 : 0]}`, 'intro', 0);
+      else { restart(vs, 'go'); S.timers.push(setTimeout(() => { sfx('crit'); shake(10); }, 320)); }
+      S.timers.push(setTimeout(() => { if (!S) return; vs.classList.remove('go'); banner('FIGHT!', S.bot == null ? 'Both players: tap your half of the screen!' : 'Tap anywhere, as fast as you can!', 'fight', 800); sfx('crit'); }, o.lowb ? 300 : 1050));
       S.timers.push(setTimeout(() => {
         if (!S) return;
         S.phase = 'fight';
@@ -560,8 +769,8 @@
           // Ultimate cooldown rings
           for (let p = 0; p < 2; p++) {
             if (!S.ult[p]) continue;
-            hud(p).querySelectorAll('.cl-ult').forEach((b) => {
-              const u = b.dataset.u, total = u === 'nova' ? NOVA_CD : PHANTOM_CD;
+            S.el[p].hud.querySelectorAll('.cl-ults .cl-ult').forEach((b) => {
+              const u = b.dataset.u, total = CD[u];
               const left = Math.max(0, S.cd[p][u] - now());
               b.style.setProperty('--cd', (left / total * 100).toFixed(1) + '%');
               b.classList.toggle('cooling', left > 0 || !!S.busy[p]);
@@ -569,7 +778,7 @@
             });
           }
         }, 100);
-      }, o.lowb ? 500 : 1500));
+      }, o.lowb ? 500 : 1350));
     });
   }
 
@@ -579,7 +788,8 @@
     // For tests: simulate taps / ultimates.
     _tap: (p) => S && hit(p == null ? (S.bot == null ? 0 : other(S.bot)) : p),
     _ult: (u, p) => S && useUlt(p == null ? (S.bot == null ? 0 : other(S.bot)) : p, u),
-    _state: () => S && { phase: S.phase, hp: S.hp.slice(), ult: S.ult.slice(), busy: S.busy.slice(), stance: S.stance.slice() },
+    _state: () => S && { phase: S.phase, hp: S.hp.slice(), ult: S.ult.slice(), busy: S.busy.slice(), stance: S.stance.slice(), power: S.power.slice(), frozen: S.frozen.map((t) => t > now()) },
+    _power: (p, v) => { if (S) { S.power[p] = 0; addPower(p, v); } },
     _pause: (on) => { if (S) S.paused = on !== false; },
     _time: (ms) => { if (S) S.t0 = now() - (LIMIT - (ms || LIMIT)); },
     _hp: (p, v) => { if (S) { S.hp[p] = v; renderHp(p); if (v <= ULT_AT && !S.ult[p]) unlockUlt(p); } },

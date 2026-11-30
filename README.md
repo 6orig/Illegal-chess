@@ -9,6 +9,18 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ☄️ New in 2.6
+
+- **Clashes are rarer and more special:** only 30% of captures next to your piece turn into a fight.
+- **VS and K.O. cutscenes:** every clash opens with a VS splash screen, and knockouts get a freeze-frame zoom before the loser is blasted away.
+- **Power meter + METEOR STORM:** every hit charges a meter (at any health). When it's full, call down a cutscene: red sky, letterbox, camera zoom and five meteors.
+- **Four ultimates at low health** (all with cooldowns): NOVA, PHANTOM, plus
+  - **TIME STOP**: an inverting shockwave freezes the world for 2.5 s. They can't act, your hits pile up and all land at once (+25%) when time resumes. It cuts straight through a Phantom stance.
+  - **DRAIN**: a life-steal beam that takes 22 HP and heals you by the same amount (a Phantom counters it).
+- Bots use every move.
+- **Bigger floating-bar circle** with new settings (Settings → Glass → Bar circle): **size**, **width** and **refraction strength**. It still never leaves the bar.
+- Faster clashes: cached HUD updates, capped particles and on-screen numbers, a shorter intro.
+
 ## ⚔️ New in 2.5
 
 - **Clash mode.** In Illegal chess (vs a bot or Pass & Play), capturing a piece right next to you starts a tap fight. Both sides hammer the screen; whoever drains the other's health bar wins the square. Lose it and your attacker is gone. Hits, crits, combos, shockwaves and explosions included. Bigger pieces hit a little harder. Pass & Play splits the screen so both players tap at once.

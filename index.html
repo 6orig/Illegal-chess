@@ -216,7 +216,7 @@
           <label class="list-item tb-voice"><svg class="ic lead"><use href="#i-voice"/></svg><span class="li-text"><b>Voices</b><small>Bots say it out loud, each with its own voice.</small></span><input type="checkbox" class="switch" id="optVoice" /></label>
         </div>
           <div class="list">
-            <label class="list-item clash-opt"><svg class="ic lead"><use href="#i-bolt"/></svg><span class="li-text"><b>Clash mode</b><small>Capture a piece right next to you and they fight: tap fast to win. Low health unlocks NOVA and PHANTOM.</small></span><input type="checkbox" class="switch" id="optClash" /></label>
+            <label class="list-item clash-opt"><svg class="ic lead"><use href="#i-bolt"/></svg><span class="li-text"><b>Clash mode</b><small>30% of captures next to you turn into a tap fight. Fill the power meter for Meteor Storm; low health unlocks 4 ultimates.</small></span><input type="checkbox" class="switch" id="optClash" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-swords"/></svg><span class="li-text"><b>Kill your own pieces</b><small>Friendly fire. Capture your own team to open lines.</small></span><input type="checkbox" class="switch" id="optFriendly" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-knight"/></svg><span class="li-text"><b>Knights can jump</b><small>Off: knights are blocked like every other piece.</small></span><input type="checkbox" class="switch" id="optKnights" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-sparkle"/></svg><span class="li-text"><b>Spawn pieces</b><small>Instead of moving, drop any piece on any empty square. Bots do it too.</small></span><input type="checkbox" class="switch" id="optSpawn" /></label>
@@ -463,6 +463,14 @@
         <div class="seg" id="optLook"><button class="rip" data-val="auto">Auto</button><button class="rip" data-val="off">Off</button><button class="rip" data-val="frosted">Frosted</button><button class="rip" data-val="liquid">Liquid glass</button></div>
         <div class="field-label">Floating bar</div>
         <div class="seg" id="optBar"><button class="rip" data-val="full">Full</button><button class="rip" data-val="mini">Minimal</button></div>
+        <div class="field-label">Bar circle</div>
+        <div class="lens-ctl">
+          <label class="lens-row"><span>Size</span><input type="range" id="lensSize" min="70" max="140" step="1" /><output></output></label>
+          <label class="lens-row"><span>Width</span><input type="range" id="lensWidth" min="80" max="170" step="1" /><output></output></label>
+          <label class="lens-row"><span>Refraction</span><input type="range" id="lensRefr" min="0" max="250" step="5" /><output></output></label>
+          <button class="btn text rip" id="lensReset" type="button">Reset</button>
+        </div>
+        <small class="set-note">Refraction is how strongly the liquid-glass circle bends and magnifies what's under it (Liquid glass only).</small>
         <small class="set-note">Auto picks the right material for your design: Liquid Glass for Apple, Acrylic for Fluent, and solid surfaces for Material You, One UI and Nothing.</small>
       </div>
 
@@ -484,7 +492,7 @@
       <div class="cr-hero">
         <svg class="logo-mark cr-logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logoMarkSym"/></svg>
         <div class="cr-name">ill<b>Chess</b></div>
-        <div class="cr-ver">Version <span id="appVersion">2.5</span></div>
+        <div class="cr-ver">Version <span id="appVersion">2.6</span></div>
       </div>
       <div class="set-group"><div class="set-title">Your stats</div><div class="cr-stats" id="crStats"></div></div>
       <div class="set-group"><div class="set-title">Trophies <span class="dim" id="trophyCount"></span></div><div class="trophies" id="trophyList"></div></div>

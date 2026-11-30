@@ -554,7 +554,8 @@
     if ((G.mode !== 'bot' && G.mode !== 'local') || G.status !== 'playing' || G.clashing) return false;
     const p = G.board[from], t = G.board[to];
     if (!p || !t || t.color === p.color) return false;
-    return Math.max(Math.abs((from % 8) - (to % 8)), Math.abs((from >> 3) - (to >> 3))) === 1;
+    if (Math.max(Math.abs((from % 8) - (to % 8)), Math.abs((from >> 3) - (to >> 3))) !== 1) return false;
+    return Math.random() < 0.3; // a clash only breaks out 30% of the time
   }
   function startClash(from, to, promo) {
     const game = G, a = G.board[from], d = G.board[to];
@@ -2902,8 +2903,16 @@
     if (btn && pill && bar.offsetWidth) {
       const br = bar.getBoundingClientRect(), r = btn.getBoundingClientRect();
       // The circle can never leave the bar: clamp its width and position to the bar's inner box.
-      const pad = 4, w = Math.max(0, Math.min(r.width, br.width - pad * 2));
-      const x = Math.max(pad, Math.min(br.width - w - pad, r.left - br.left));
+      // Size / width are user-tunable (Settings > Glass > Bar circle); the circle still never leaves the bar.
+      const ts = (window.IllegalTheme && IllegalTheme.state) || {};
+      const sz = (ts.lensSize || 112) / 100, wd = (ts.lensWidth || 118) / 100;
+      const pad = 3, w = Math.max(0, Math.min(r.width * wd, br.width - pad * 2));
+      const x = Math.max(pad, Math.min(br.width - w - pad, r.left - br.left + (r.width - w) / 2));
+      const H = bar.clientHeight, mat = document.documentElement.dataset.design === 'material';
+      const h = Math.max(16, Math.min(H - 4, (mat ? 32 : H - 12) * sz));
+      pill.style.height = h.toFixed(1) + 'px';
+      pill.style.top = (mat && !bar.classList.contains('shrink') ? Math.max(2, 26 - h / 2) : (H - h) / 2).toFixed(1) + 'px';
+      pill.style.bottom = 'auto';
       pill.style.width = w.toFixed(1) + 'px';
       pill.style.transform = `translateX(${x.toFixed(1)}px)`;
       pill.classList.add('on');
@@ -3085,6 +3094,18 @@
   $('#optLook').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.val === 'off') T.set('glass', false); else { T.state.look = b.dataset.val; T.set('glass', true); }
+  });
+  // Bar circle: size, width and refraction strength, live while dragging the sliders.
+  [['lensSize', 112], ['lensWidth', 118], ['lensRefr', 100]].forEach(([k, def]) => {
+    const inp = $('#' + k); if (!inp) return;
+    const out = inp.parentNode.querySelector('output');
+    const show = () => { out.textContent = inp.value + '%'; };
+    inp.value = T.state[k] != null ? T.state[k] : def; show();
+    inp.addEventListener('input', () => { show(); T.setQuiet(k, Number(inp.value)); updateNav(); });
+    inp.addEventListener('change', () => T.setQuiet(k, Number(inp.value), true));
+  });
+  $('#lensReset') && $('#lensReset').addEventListener('click', () => {
+    [['lensSize', 112], ['lensWidth', 118], ['lensRefr', 100]].forEach(([k, v]) => { const i = $('#' + k); i.value = v; i.dispatchEvent(new Event('input')); T.setQuiet(k, v, true); });
   });
   $('#optBar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { T.set('bar', b.dataset.val); setTimeout(updateNav, 380); } });
   $('#optPerf').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) T.set('perf', b.dataset.val); });

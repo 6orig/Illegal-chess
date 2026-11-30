@@ -152,6 +152,74 @@ html.clashing body { overflow: hidden; }
 .cl-warn.show { opacity: 1; animation: clBeat 500ms infinite; }
 .cl-flash { position: absolute; inset: 0; z-index: 10; background: #fff; opacity: 0; pointer-events: none; }
 
+/* 2.6: four ultimates, power meter, Meteor Storm, Time Stop, Drain, VS and K.O. cutscenes */
+.cl-ults { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cl-ult { width: auto; height: 60px; border-radius: 18px; }
+.cl-ult b { font-size: 12px; letter-spacing: .06em; white-space: nowrap; }
+.cl-ult small { font-size: 9.5px; }
+.cl-ult-ic { font-size: 18px; right: 6px; }
+.cl-ult.tstop { background: linear-gradient(135deg, #26c6da, #283593); box-shadow: 0 6px 22px rgba(38,198,218,.4); }
+.cl-ult.drain { background: linear-gradient(135deg, #ff4081, #880e4f); box-shadow: 0 6px 22px rgba(255,64,129,.4); }
+.cl-spec:empty { display: none; }
+.cl-spec { display: flex; justify-content: center; }
+.cl-special { width: min(100%, 300px); height: 54px; background: linear-gradient(90deg, #ff6d00, #d50000, #ff6d00); background-size: 200% 100%; box-shadow: 0 0 0 2px rgba(255,255,255,.6), 0 8px 30px rgba(255,61,0,.6); animation: clPop 380ms cubic-bezier(.34,1.56,.64,1) both, clLava 1.2s linear infinite, clReady 900ms ease-in-out infinite; }
+.cl-special b { font-size: 16px; letter-spacing: .12em; }
+@keyframes clLava { to { background-position: -200% 0; } }
+.cl-pow { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.cl-pow i { display: block; height: 100%; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, #40c4ff, #ffd740); transition: transform 120ms linear; }
+.cl-pow.full i { background: linear-gradient(90deg, #ff6d00, #ffd740); box-shadow: 0 0 10px #ffab00; }
+.cl-dmg.heal { color: #69f0ae; font-size: 40px; -webkit-text-stroke: 2px #003d1f; }
+
+/* Time Stop: an inverting shockwave, then a frozen, colour-inverted world */
+.cl-tswave { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #fff; mix-blend-mode: difference; z-index: 8; pointer-events: none; opacity: 0; }
+.cl-tswave.go { animation: clWave 3150ms cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes clWave { 0% { opacity: 1; transform: scale(0); } 18% { opacity: 1; transform: scale(60); } 21% { opacity: 1; transform: scale(48); } 92% { opacity: 1; transform: scale(48); } 100% { opacity: 1; transform: scale(0); } }
+.clash.timestop .cl-bg::before { animation-play-state: paused; }
+.clash.timestop .cl-fighter.frozen { animation-play-state: paused; }
+.clash.timestop .cl-fighter.frozen .cl-body .pc { filter: grayscale(1) contrast(1.4) drop-shadow(0 0 0 #80deea) drop-shadow(0 0 14px #80deea) !important; }
+.clash.timestop .cl-timer::after { content: '⧗'; position: absolute; inset: 0; display: grid; place-items: center; background: inherit; border-radius: 50%; }
+.cl-banner.tstop b { background: linear-gradient(180deg, #fff, #80deea 55%, #3949ab); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.5)) drop-shadow(0 0 24px rgba(128,222,234,.7)); }
+
+/* Drain: a pulsing life-steal beam */
+.cl-beam { position: absolute; height: 12px; border-radius: 6px; transform-origin: left center; background: linear-gradient(90deg, #ff80ab, #ff4081 40%, #fff 50%, #ff4081 60%, #ff80ab); background-size: 200% 100%; box-shadow: 0 0 18px #ff4081, 0 0 40px #f50057; opacity: 0; z-index: 4; }
+.cl-beam.go { animation: clBeam 650ms ease-out forwards; }
+@keyframes clBeam { 0% { opacity: 0; background-position: 0 0; height: 2px; } 15% { opacity: 1; height: 14px; } 80% { opacity: 1; height: 10px; } 100% { opacity: 0; background-position: -200% 0; height: 2px; } }
+.cl-fighter.drained .cl-body .pc { filter: saturate(.3) brightness(.8) drop-shadow(0 0 16px #ff4081) !important; }
+.cl-banner.drain b { background: linear-gradient(180deg, #fff, #ff80ab 50%, #c51162); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.5)) drop-shadow(0 0 24px rgba(255,64,129,.7)); }
+
+/* Meteor Storm cutscene: red sky, letterbox, zoom, falling meteors */
+.clash.cine .cl-letter { height: 9vh; }
+.clash.cine .cl-hud, .clash.koframe .cl-hud { opacity: .15; }
+.clash.sky .cl-bg { background: radial-gradient(130% 80% at 70% -10%, #ffab40 0%, #e65100 22%, #8e0000 52%, #1a0000 100%); }
+.clash.sky .cl-bg::before { animation-duration: 3s; }
+.cl-meteor { position: absolute; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; z-index: 7; pointer-events: none; background: radial-gradient(circle at 40% 60%, #fff 0 18%, #ffd180 32%, #ff6d00 58%, #b71c1c 80%, transparent 82%); box-shadow: 0 0 24px #ff9100, 0 0 60px #ff3d00; }
+.cl-meteor::before { content: ''; position: absolute; left: 50%; bottom: 50%; width: 22px; height: 150px; margin-left: -11px; transform-origin: 50% 100%; transform: rotate(42deg); border-radius: 11px; background: linear-gradient(0deg, rgba(255,209,128,.95), rgba(255,109,0,.6) 35%, transparent); filter: blur(2px); z-index: -1; }
+.cl-banner.meteor b { background: linear-gradient(180deg, #fff, #ffcc80 40%, #d50000); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 rgba(0,0,0,.5)) drop-shadow(0 0 26px rgba(255,109,0,.8)); font-size: clamp(26px, 9vw, 50px); white-space: nowrap; }
+
+/* VS cutscene */
+.cl-vs { position: absolute; inset: 0; z-index: 9; pointer-events: none; display: none; }
+.cl-vs.go { display: block; }
+.cl-vs-p { position: absolute; left: 0; right: 0; height: 52%; display: flex; flex-direction: column; justify-content: center; padding: 0 8%; gap: 2px; overflow: hidden; }
+.cl-vs-p.a { top: 0; clip-path: polygon(0 0, 100% 0, 100% 72%, 0 100%); background: linear-gradient(135deg, #311b92, #6200ea); align-items: flex-end; text-align: right; animation: clVsA 1050ms cubic-bezier(.2,.9,.3,1) forwards; }
+.cl-vs-p.b { bottom: 0; clip-path: polygon(0 28%, 100% 0, 100% 100%, 0 100%); background: linear-gradient(135deg, #bf360c, #ff6d00); align-items: flex-start; animation: clVsB 1050ms cubic-bezier(.2,.9,.3,1) forwards; }
+.cl-vs-pc { position: absolute; width: 46vw; max-width: 260px; aspect-ratio: 1; opacity: .95; filter: drop-shadow(0 10px 20px rgba(0,0,0,.5)); }
+.cl-vs-p.a .cl-vs-pc { left: 4%; top: 6%; }
+.cl-vs-p.b .cl-vs-pc { right: 4%; bottom: 6%; transform: scaleX(-1); }
+.cl-vs-pc .pc { position: absolute; inset: 0; width: 100%; height: 100%; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.cl-vs-p b { position: relative; font-size: clamp(26px, 8vw, 44px); font-weight: 900; font-style: italic; text-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.cl-vs-p small { position: relative; font-size: 14px; font-weight: 700; opacity: .9; }
+.cl-vs-x { position: absolute; left: 50%; top: 50%; font-size: clamp(64px, 22vw, 120px); font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 3px #000; text-shadow: 0 0 30px #ffd740, 0 6px 0 #000; transform: translate(-50%, -50%); animation: clVsX 1050ms cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes clVsA { 0% { transform: translateX(-105%); } 25%, 80% { transform: translateX(0); } 100% { transform: translateX(-105%); } }
+@keyframes clVsB { 0% { transform: translateX(105%); } 25%, 80% { transform: translateX(0); } 100% { transform: translateX(105%); } }
+@keyframes clVsX { 0%, 22% { opacity: 0; transform: translate(-50%, -50%) scale(4) rotate(-12deg); } 34% { opacity: 1; transform: translate(-50%, -50%) scale(.9) rotate(-6deg); } 40%, 80% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-6deg); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.6) rotate(-6deg); } }
+
+/* K.O. freeze frame */
+.clash.koframe .cl-bg { background: radial-gradient(90% 60% at 50% 70%, #ff1744, #4a0010 45%, #000); }
+.clash.koframe .cl-bg::before { animation-duration: 1.2s; }
+.clash.koframe .cl-fighter { animation-play-state: paused; }
+.clash.koframe .cl-body .pc { filter: contrast(1.4) drop-shadow(0 0 2px #fff) drop-shadow(0 0 18px rgba(255,255,255,.6)) !important; }
+.clash.lowb .cl-tswave, .clash.lowb .cl-meteor::before { display: none; }
+
 /* Low budget: same fight, no extras */
 .clash.lowb .cl-bg { background: #160a26; }
 .clash.lowb .cl-bg::before, .clash.lowb .cl-fighter::before, .clash.lowb .cl-fighter::after { display: none; }

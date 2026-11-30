@@ -75,7 +75,7 @@
   const BAKED = new Map();
   function bake(w, h, r, o) {
     // The maps are smooth, so they are baked at half size (4× less work) and stretched by feImage.
-    const key = [Math.round(w), Math.round(h), Math.round(r), o.bezel, o.thick, !!o.lens].join(':');
+    const key = [Math.round(w), Math.round(h), Math.round(r), o.bezel, o.thick, !!o.lens, o.mag || 0].join(':');
     if (BAKED.has(key)) return BAKED.get(key);
     const out = bakeRaw(w / 2, h / 2, r / 2, { ...o, bezel: o.bezel < 1 ? o.bezel : o.bezel / 2 });
     out.W = Math.max(2, Math.round(w)); out.H = Math.max(2, Math.round(h));
@@ -117,8 +117,9 @@
         }
         if (o.lens && d > 0) {
           // magnifying pre-pass: the lens samples a slightly smaller area around its centre (≈1.1×)
-          vx = Math.max(-1, Math.min(1, vx - (px / cx) * 0.4));
-          vy = Math.max(-1, Math.min(1, vy - (py / cy) * 0.4));
+          const mg = o.mag != null ? o.mag : 0.4;
+          vx = Math.max(-1, Math.min(1, vx - (px / cx) * mg));
+          vy = Math.max(-1, Math.min(1, vy - (py / cy) * mg));
         }
         M[i] = Math.round(128 + vx * 127);
         M[i + 1] = Math.round(128 + vy * 127);
@@ -187,7 +188,7 @@
     if (w < 8 || h < 8 || w * h > MAX_AREA) { clear(target); return; }
     const rad = radiusOf(target, w, h);
     const cur = live.get(target);
-    if (cur && Math.abs(cur.w - w) < 1 && Math.abs(cur.h - h) < 1 && Math.abs(cur.r - rad) < 1) return;
+    if (cur && Math.abs(cur.w - w) < 1 && Math.abs(cur.h - h) < 1 && Math.abs(cur.r - rad) < 1 && cur.o.shift === o.shift) return;
     const id = cur ? cur.id : 'lq' + (n++);
     const baked = bake(w, h, rad, o);
     const f = buildFilter(id, baked, o);
@@ -218,7 +219,10 @@
     if (!want) { if (enabled) { [...live.keys()].forEach(clear); enabled = false; } root.classList.remove('lq-on'); return; }
     enabled = true;
     root.classList.add('lq-on');
-    for (const [sel, o] of TARGETS) document.querySelectorAll(sel).forEach((t) => {
+    // The bar circle's refraction strength is user-tunable (0–250%).
+    const k = Math.max(0, Number(root.dataset.lensRefr || 100) / 100);
+    for (const [sel, o0] of TARGETS) document.querySelectorAll(sel).forEach((t) => {
+      const o = o0.lens ? { ...o0, shift: +(o0.shift * k).toFixed(2), ca: +(o0.ca * Math.min(k, 1.8)).toFixed(3), mag: +(0.4 * Math.min(k, 2)).toFixed(2) } : o0;
       if (!t.offsetParent && getComputedStyle(t).position !== 'fixed') return;
       apply(t, o);
       if (ro && !t._lqObs) { ro.observe(t); t._lqObs = true; }
@@ -229,7 +233,7 @@
 
   function init() {
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver(schedule);
-    new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ['class', 'data-design'] });
+    new MutationObserver(schedule).observe(root, { attributes: true, attributeFilter: ['class', 'data-design', 'data-lens-refr'] });
     window.addEventListener('resize', schedule);
     document.addEventListener('visibilitychange', schedule);
     // Elements that appear later (home screen, game panel) are picked up on taps.

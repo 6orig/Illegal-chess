@@ -19,7 +19,7 @@
   ];
   const KEY = 'illegalchess-theme';
   const bridge = window.AndroidBridge || null;
-  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true, look: 'auto', design: 'material', perf: 'auto', icon: 'green', bar: 'full' };
+  const DEFAULTS = { mode: 'system', seed: 'dynamic', board: 'you', motion: true, glass: true, look: 'auto', design: 'material', perf: 'auto', icon: 'green', bar: 'full', lensSize: 112, lensWidth: 118, lensRefr: 100 };
   // Board palettes (light square, dark square). 'you' follows the app colour; 'glass' is translucent.
   const BOARDS = [
     { id: 'you', name: 'Match app' },
@@ -274,6 +274,7 @@
     if (lowb) root.classList.add('saver');
     root.dataset.design = state.design || 'material';
     root.classList.toggle('bar-mini', state.bar === 'mini');
+    root.dataset.lensRefr = state.lensRefr;
     root.style.colorScheme = dark ? 'dark' : 'light';
 
     const surface = s['--md-surface'];
@@ -289,6 +290,16 @@
     state[key] = value;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* ignore */ }
     apply();
+  }
+
+  /** Cheap setter for live sliders: no full re-theme. `save` persists it. */
+  let qT = 0;
+  function setQuiet(key, value, save) {
+    state[key] = value;
+    if (key === 'lensRefr') root0().dataset.lensRefr = value;
+    clearTimeout(qT);
+    const write = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* ignore */ } };
+    if (save) write(); else qT = setTimeout(write, 400);
   }
 
   /** Three tones for a colour swatch (primary / secondary / tertiary). */
@@ -307,7 +318,7 @@
   }
 
   window.IllegalTheme = {
-    SEEDS, BOARDS, DESIGNS, DESIGN_LOOK, timeOfDay, weakDevice, get lite() { return document.documentElement.classList.contains('lite'); }, get state() { return state; }, set, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
+    SEEDS, BOARDS, DESIGNS, DESIGN_LOOK, timeOfDay, weakDevice, get lite() { return document.documentElement.classList.contains('lite'); }, get state() { return state; }, set, setQuiet, apply, isDark, seedHex, hasDynamic, systemSeed, swatch,
     classColor: (k) => classColors[k],
     onChange: (fn) => listeners.push(fn),
     refresh: apply, // called by the Android app when wallpaper colours / night mode change
