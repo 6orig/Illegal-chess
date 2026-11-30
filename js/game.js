@@ -2706,7 +2706,7 @@
     const ring = document.createElement('div');
     ring.className = 'nav-ring';
     ring.style.cssText = `left:${x}px;top:${y}px;width:${R * 2}px;height:${R * 2}px;margin:${-R}px 0 0 ${-R}px`;
-    if (document.startViewTransition && !root.classList.contains('lite')) {
+    if (document.startViewTransition && !root.classList.contains('lite') && !root.classList.contains('saver')) {
       root.classList.add('vt');
       let t;
       try { t = document.startViewTransition(run); } catch (_) { done(); run(); return; }
@@ -2779,7 +2779,13 @@
   }
   window.addEventListener('resize', () => setTimeout(updateNav, 60));
   // Keep the circle glued inside the bar while the bar itself animates (shrinking on scroll, minimal mode…).
-  if (typeof ResizeObserver !== 'undefined') { let rq = 0; new ResizeObserver(() => { if (!rq) rq = requestAnimationFrame(() => { rq = 0; if (!$('#navbar').classList.contains('dragging')) updateNav(); }); }).observe($('#navbar')); }
+  if (typeof ResizeObserver !== 'undefined') { let rq = 0; new ResizeObserver(() => { clearTimeout(rq); rq = setTimeout(() => { if (!$('#navbar').classList.contains('dragging')) updateNav(); }, 140); }).observe($('#navbar')); }
+  // Full-screen pages cover the home screen: mark it so its ambient animations can pause.
+  (function pageWatch() {
+    const sync = () => document.documentElement.classList.toggle('page-open', !!document.querySelector('.scrim.page:not([hidden])'));
+    new MutationObserver(sync).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    sync();
+  })();
   // Liquid glass: the specular highlight follows your finger / pointer.
   document.addEventListener('pointermove', (e) => {
     const g = e.target.closest && e.target.closest('.lg');

@@ -30,19 +30,12 @@
     ['.nav-pill', { bezel: 0.34, shift: 8, ca: 0.12, thick: 1.2, lens: true }],
     ['.home-online', { bezel: 22, shift: 12, ca: 0.06, thick: 1, blur: 1.6 }],
     ['.variant-chip', { bezel: 14, shift: 9, ca: 0.06, thick: 1, blur: 1.6 }],
-    // 2.3: with Apple's design, every card and control is real refracting glass.
+    // Only a few big surfaces get the real refraction filter: every SVG backdrop filter is re-run on
+    // the GPU whenever anything behind it moves, so many of them make phones lag. Everything else uses
+    // the cheap CSS glass skin (tint + rim light + reflection).
     ['.home-card', { bezel: 20, shift: 11, ca: 0.05, thick: 1, blur: 2 }],
-    ['.home-tile', { bezel: 18, shift: 10, ca: 0.06, thick: 1, blur: 2 }],
-    ['.hc-go', { bezel: 0.5, shift: 7, ca: 0.08, thick: 1.1, blur: 0.8 }],
-    ['.home-actions .btn', { bezel: 0.5, shift: 7, ca: 0.07, thick: 1, blur: 1.2 }],
-    ['.page-back', { bezel: 0.5, shift: 6, ca: 0.1, thick: 1.2, blur: 1 }],
-    ['.seg', { bezel: 0.5, shift: 6, ca: 0.05, thick: 1, blur: 1.6 }],
-    ['.clock', { bezel: 0.5, shift: 6, ca: 0.06, thick: 1, blur: 1.4 }],
-    ['.design', { bezel: 14, shift: 8, ca: 0.05, thick: 1, blur: 1.6 }],
-    ['.mode-btn', { bezel: 14, shift: 8, ca: 0.05, thick: 1, blur: 1.6 }],
-    ['.game-tile', { bezel: 18, shift: 10, ca: 0.06, thick: 1, blur: 2 }],
   ];
-  const MAX_AREA = 260000; // keep big surfaces on the cheap frosted path
+  const MAX_AREA = 90000; // keep big surfaces on the cheap frosted path
 
   let svg = null, n = 0;
   const live = new Map(); // element -> { id, w, h, r, filter }
@@ -79,7 +72,18 @@
   }
 
   /** Bake the vector field + specular rim for a w×h rounded rect. */
+  const BAKED = new Map();
   function bake(w, h, r, o) {
+    // The maps are smooth, so they are baked at half size (4× less work) and stretched by feImage.
+    const key = [Math.round(w), Math.round(h), Math.round(r), o.bezel, o.thick, !!o.lens].join(':');
+    if (BAKED.has(key)) return BAKED.get(key);
+    const out = bakeRaw(w / 2, h / 2, r / 2, { ...o, bezel: o.bezel < 1 ? o.bezel : o.bezel / 2 });
+    out.W = Math.max(2, Math.round(w)); out.H = Math.max(2, Math.round(h));
+    if (BAKED.size > 40) BAKED.clear();
+    BAKED.set(key, out);
+    return out;
+  }
+  function bakeRaw(w, h, r, o) {
     const W = Math.max(2, Math.round(w)), H = Math.max(2, Math.round(h));
     const bezel = o.bezel < 1 ? Math.min(W, H) * o.bezel : Math.min(o.bezel, Math.min(W, H) / 2);
     const prof = profile(o.thick);
@@ -87,7 +91,7 @@
     map.width = W; map.height = H;
     const spec = document.createElement('canvas');
     spec.width = W; spec.height = H;
-    const mctx = map.getContext('2d'), sctx = spec.getContext('2d');
+    const mctx = map.getContext('2d', { willReadFrequently: true }), sctx = spec.getContext('2d', { willReadFrequently: true });
     const md = mctx.createImageData(W, H), sd = sctx.createImageData(W, H);
     const M = md.data, S = sd.data;
     const cx = W / 2, cy = H / 2, hx = W / 2 - r, hy = H / 2 - r;
@@ -210,7 +214,7 @@
   let ro = null, pend = false;
   function scan() {
     pend = false;
-    const want = supported && root.classList.contains('liquid') && !root.classList.contains('lite');
+    const want = supported && root.classList.contains('liquid') && !root.classList.contains('lite') && !root.classList.contains('saver');
     if (!want) { if (enabled) { [...live.keys()].forEach(clear); enabled = false; } root.classList.remove('lq-on'); return; }
     enabled = true;
     root.classList.add('lq-on');
@@ -220,7 +224,8 @@
       if (ro && !t._lqObs) { ro.observe(t); t._lqObs = true; }
     });
   }
-  const schedule = () => { if (!pend) { pend = true; requestAnimationFrame(scan); } };
+  let schedT = 0;
+  const schedule = () => { if (pend) return; clearTimeout(schedT); schedT = setTimeout(() => { if (!pend) { pend = true; requestAnimationFrame(scan); } }, 220); };
 
   function init() {
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver(schedule);
@@ -235,11 +240,17 @@
 
   // Reflections: the specular sheen on Apple glass follows scrolling and the phone's tilt.
   (function reflections() {
-    let tilt = 0, q = false;
-    const upd = () => { q = false; if (root.dataset.design !== 'apple') return; const sc = (window.scrollY || 0) / Math.max(1, innerHeight); root.style.setProperty('--refl', (Math.sin(sc * 2.2 + tilt) * 0.5).toFixed(3)); };
-    const req = () => { if (!q) { q = true; requestAnimationFrame(upd); } };
-    window.addEventListener('scroll', req, { passive: true, capture: true });
-    window.addEventListener('deviceorientation', (e) => { if (e.gamma != null) { tilt = Math.max(-1.2, Math.min(1.2, e.gamma / 35)); req(); } }, { passive: true });
+    // Tilt only (no scroll hook) and at most ~8 updates a second: changing a variable on <html>
+    // restyles the whole page, so it must stay rare.
+    let tilt = 0, shown = 0, t0 = 0;
+    window.addEventListener('deviceorientation', (e) => {
+      if (e.gamma == null || root.dataset.design !== 'apple' || root.classList.contains('lite') || root.classList.contains('saver')) return;
+      tilt = Math.max(-0.5, Math.min(0.5, e.gamma / 70));
+      const now = performance.now();
+      if (now - t0 < 120 || Math.abs(tilt - shown) < 0.04) return;
+      t0 = now; shown = tilt;
+      root.style.setProperty('--refl', tilt.toFixed(2));
+    }, { passive: true });
   })();
 
   window.LiquidGlass = { refresh: schedule, supported, bake, profile };

@@ -394,9 +394,6 @@ html[data-design="apple"] .home-tile, html[data-design="apple"] .game-tile, html
 html[data-design="apple"] .lesson, html[data-design="apple"] .hist-item, html[data-design="apple"] .pz-row, html[data-design="apple"] .room-code {
   background: var(--ag-fill) !important; border: 0 !important; box-shadow: var(--ag-rim), var(--ag-shadow) !important; border-radius: 26px !important;
 }
-html[data-design="apple"]:not(.lite) .home-tile, html[data-design="apple"]:not(.lite) .home-card, html[data-design="apple"]:not(.lite) .game-tile {
-  -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
-}
 /* Reflection: a soft specular sheen that slides as you scroll or tilt the phone. */
 html[data-design="apple"] .home-card, html[data-design="apple"] .home-tile, html[data-design="apple"] .game-tile, html[data-design="apple"] .hc-go,
 html[data-design="apple"] .home-online { position: relative; isolation: isolate; }
@@ -437,7 +434,6 @@ html[data-design="fluent"] .home-tile, html[data-design="fluent"] .game-tile, ht
   border-radius: 8px !important; border: 1px solid var(--md-outline-variant) !important; box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 0 2px rgba(0,0,0,.06) !important;
   background-color: color-mix(in srgb, var(--md-surface-container-lowest) 72%, transparent) !important; background-image: var(--acrylic-noise) !important;
 }
-html[data-design="fluent"]:not(.lite) .home-tile, html[data-design="fluent"]:not(.lite) .home-card, html[data-design="fluent"]:not(.lite) .game-tile { -webkit-backdrop-filter: blur(30px) saturate(1.25); backdrop-filter: blur(30px) saturate(1.25); }
 html[data-design="fluent"] .ht-ic, html[data-design="fluent"] .hc-ico { border-radius: 4px !important; background: transparent !important; color: var(--md-primary) !important; }
 html[data-design="fluent"] .home-tile:active, html[data-design="fluent"] .home-card:active, html[data-design="fluent"] .btn:active { scale: 1 !important; opacity: .8; }
 html[data-design="fluent"] .chip { border-radius: 4px !important; border: 1px solid var(--md-outline-variant) !important; background: var(--md-surface-container-lowest) !important; }
@@ -460,3 +456,14 @@ html[data-design="nothing"] .home-tile:active, html[data-design="nothing"] .game
 html[data-design="nothing"] .nav-ring { border: 2px dotted #d71921; box-shadow: none; }
 html[data-design="nothing"] .nav-ring.fill { background: radial-gradient(circle, var(--md-on-surface) 1.2px, transparent 1.6px) 0 0 / 8px 8px, var(--md-surface); }
 html[data-design="nothing"] .swatch.on { box-shadow: 0 0 0 2px var(--md-surface), 0 0 0 3px #d71921; }
+
+/* =============================================================================
+   2.3.1 PERFORMANCE
+   Glass filters re-render whenever something behind them moves, so the moving home background
+   (floating pieces and colour blobs) holds still while real glass is on. Static it looks the same.
+   ============================================================================= */
+html.lq-on .floater, html.lq-on .blob, html[data-look="frosted"] .floater, html[data-look="frosted"] .blob, html.saver .floater, html.saver .blob { animation-play-state: paused !important; }
+html.lq-on .blob, html[data-look="frosted"] .blob { will-change: auto; }
+html.saver .hc-art *, html.saver .home-brand svg { animation: none !important; }
+/* Off-screen pages and the home screen behind a full-screen page do no work. */
+html.page-open #home .floater, html.page-open #home .blob, html.page-open .hc-art *, html.page-open #home svg { animation-play-state: paused !important; }

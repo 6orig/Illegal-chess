@@ -72,7 +72,48 @@
   try { state = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (_) { /* ignore */ }
   if (state.v !== 3) { state.look = 'auto'; if (state.glass === false) state.glass = true; state.v = 3; } // 2.1: the material now follows the design
 
+  const root0 = () => document.documentElement;
   const listeners = [];
+
+  // Frame-rate governor: if the phone keeps dropping frames, switch the heaviest effects off
+  // (real glass refraction, moving backgrounds; on Auto also everything Lite turns off). Remembered.
+  (function governor() {
+    const root = document.documentElement;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('illegalchess-perfgov') || '{}'); } catch (_) { saved = {}; }
+    const applySaver = () => {
+      try { saved = JSON.parse(localStorage.getItem('illegalchess-perfgov') || '{}'); } catch (_) { saved = {}; }
+      root.classList.toggle('saver', !!saved.saver && state.perf !== 'ultra');
+      if (saved.lite && state.perf === 'auto') root.classList.add('lite');
+    };
+    window.__icApplySaver = applySaver;
+    let frames = 0, slow = 0, last = 0, bad = 0, winStart = 0, interacting = 0;
+    window.addEventListener('pointerdown', () => { interacting = performance.now(); }, { passive: true, capture: true });
+    window.addEventListener('scroll', () => { interacting = performance.now(); }, { passive: true, capture: true });
+    function tick(t) {
+      if (document.hidden) { last = 0; requestAnimationFrame(tick); return; }
+      if (last) { const dt = t - last; frames++; if (dt > 34) slow++; }
+      last = t;
+      if (!winStart) winStart = t;
+      if (t - winStart > 3000) {
+        const busy = t - interacting < 3500; // judge only while the app is in use
+        if (busy && frames > 20) {
+          if (slow / frames > 0.22) bad++; else bad = Math.max(0, bad - 1);
+          if (bad >= 2) {
+            if (!saved.saver) saved.saver = true;
+            else if (state.perf === 'auto' && !saved.lite) saved.lite = true;
+            bad = 0;
+            try { localStorage.setItem('illegalchess-perfgov', JSON.stringify(saved)); } catch (_) { /* ignore */ }
+            const keep = { ...saved }; applySaver(); saved = keep;
+            if (window.LiquidGlass) window.LiquidGlass.refresh();
+          }
+        }
+        frames = 0; slow = 0; winStart = t;
+      }
+      requestAnimationFrame(tick);
+    }
+    if (!/HeadlessChrome/.test(navigator.userAgent)) requestAnimationFrame(tick);
+  })();
   const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   const rmq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -227,6 +268,7 @@
     const lite = state.perf === 'budget' || (state.perf === 'auto' && weakDevice());
     root.classList.toggle('lite', lite);
     root.classList.toggle('ultra', state.perf === 'ultra');
+    if (window.__icApplySaver) window.__icApplySaver();
     root.dataset.design = state.design || 'material';
     root.classList.toggle('bar-mini', state.bar === 'mini');
     root.style.colorScheme = dark ? 'dark' : 'light';
@@ -240,6 +282,7 @@
   }
 
   function set(key, value) {
+    if (key === 'perf') { try { localStorage.removeItem('illegalchess-perfgov'); } catch (_) { /* ignore */ } root0().classList.remove('saver'); }
     state[key] = value;
     try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) { /* ignore */ }
     apply();

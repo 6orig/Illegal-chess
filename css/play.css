@@ -181,7 +181,7 @@ html.b3d .board { transform: perspective(1150px) rotateX(38deg) scale(.94); tran
 html.b3d .pieces, html.b3d .piece { transform-style: preserve-3d; }
 html.b3d .piece .pc {
   transform-origin: 50% 90%; transform: rotateX(-38deg) translateY(-4%) scale(1.14);
-  filter: drop-shadow(0 1px 0 rgba(0,0,0,.45)) drop-shadow(0 2px 0 rgba(0,0,0,.3)) drop-shadow(0 3px 0 rgba(0,0,0,.18)) drop-shadow(0 6px 6px rgba(0,0,0,.25));
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.4)) drop-shadow(0 5px 4px rgba(0,0,0,.25));
   transition: transform 420ms cubic-bezier(.2, .9, .25, 1.2);
 }
 html.b3d .piece::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: 8%; height: 26%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0,0,0,.42), transparent); pointer-events: none; }
