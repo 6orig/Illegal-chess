@@ -314,7 +314,7 @@ html.glass.lite {
   --glass-bg-strong: color-mix(in srgb, var(--md-surface-container-high) 90%, transparent);
 }
 html.glass.lite * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
-html.lite .liquid-bg .blob { filter: blur(40px); }
+
 html.lite #app { transition: opacity 260ms linear; transform: none !important; }
 html.lite .home.leaving { animation: homeOutLite 260ms linear forwards; }
 @keyframes homeOutLite { to { opacity: 0; } }
@@ -322,3 +322,9 @@ html.lite .home.enter .home-card, html.lite .home.enter .home-brand, html.lite .
 html.lite .home-cards { perspective: none; }
 html.lite .home-card { transform: none; transform-style: flat; }
 @keyframes fadeInLite { from { opacity: 0; } }
+
+/* Lite = static: no blurred blobs, no endless home animations (software-rendered WebViews repaint on every frame). */
+html.lite .blob { display: none !important; }
+html.lite .floater { display: none !important; }
+html.lite .home-logo, html.lite .home-brand h1 b, html.lite .hc-art *, html.lite .home-card::before, html.lite .home-card::after { animation: none !important; }
+html.lite .home-card { box-shadow: var(--md-elev-1, 0 1px 3px rgba(0,0,0,.15)); }
