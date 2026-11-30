@@ -69,6 +69,11 @@ sq() { echo "$((X0 + $1*SQ + SQ/2)) $((Y0 + (8-$2)*SQ + SQ/2))"; }
 off() { echo "$((X0 + $1*SQ + SQ*8/10)) $((Y0 + (8-$2)*SQ + SQ*2/10))"; }
 clear_anr
 
+# The software-rendered emulator can stall on the first paint: wait until the page is producing frames.
+for _ in $(seq 1 45); do logs | grep -q "IC-FRAMES" && break; sleep 1; done
+step "frames: $(logs | grep -o 'IC-FRAMES [0-9]* in 12s' | tail -1)"
+sleep 2
+clear_anr
 # --- Home screen: pick Illegal Chess ---
 step "0. Home"
 cap 0-home
