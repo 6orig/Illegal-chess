@@ -243,6 +243,7 @@
     showTab('moves');
     dealIn();
     if (motionOn()) { squaresEl.classList.remove('wave'); void squaresEl.offsetWidth; squaresEl.classList.add('wave'); setTimeout(() => squaresEl.classList.remove('wave'), 1400); }
+    if (G.mode === 'local') { try { window.scrollTo({ top: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); } resize.last = 0; resize(); }
     if (G.mode === 'online') {
       setCoach(null, `Online vs ${esc(ON ? ON.oppName : 'Friend')}`, `You play <b>${G.human === 'w' ? 'White' : 'Black'}</b>. ${G.human === 'w' ? 'You move first.' : 'Your friend moves first.'} ${NORMAL() ? 'Classic rules.' : 'Illegal Chess rules.'}`, '');
     } else if (G.mode === 'bot') {
@@ -287,7 +288,8 @@
   function canMove(from, to) {
     if (from === to || from < 0 || to < 0 || !canSelect(from)) return false;
     if (G.variant === 'normal') return !!(G.legal.get(from) && G.legal.get(from).has(to));
-    return E.canReach(G.board, from, to, rules());
+    if (!hzMoveOk(G.board, from, to)) return false;
+    return kingEats(G.board, from, to) || E.canReach(G.board, from, to, rules());
   }
 
   // Would this move have been legal in boring, normal chess? (ignores check)
@@ -500,6 +502,7 @@
     const captured = board[to];
     const castle = castleInfo(prev, from, to, G.moves);
     const illegal = !isLegalish(prev, from, to, G.moves);
+    const chomp = kingEats(prev, from, to);
     board[to] = promo ? { ...p, type: promo } : p;
     board[from] = null;
     if (castle && !captured) {
@@ -512,6 +515,7 @@
       friendly: !!captured && captured.color === p.color,
       castle: castle && !captured ? castle : null,
     };
+    if (chomp) m.chomp = true;
     m.san = buildSan(m);
 
     G.board = board;
@@ -623,12 +627,21 @@
     sniper: { name: 'Sniper', aim: 'enemy', cd: 4, hint: 'Tap an enemy piece to lock on. Unblockable shot.' },
     note: { name: 'Death Note', aim: 'enemy', cd: 7, hint: 'Tap an enemy piece to write its name. Counts as 2 kills.' },
     nuke: { name: 'Nuke', aim: 'any', cd: 0, hint: 'Tap a square. Radius 1 is vaporised, radius 2 gets a 40% heart attack (both sides). Kings survive.' },
-    lightning: { name: 'Lightning', aim: 'enemy', cd: 5, hint: 'Tap an enemy piece. The bolt chains to up to 3 more enemies nearby.' },
-    airstrike: { name: 'Airstrike', aim: 'any', cd: 8, hint: 'Tap any square: jets carpet-bomb that whole rank. 60% per piece, both sides.' },
+    santa: { name: 'Santa', aim: 'none', cd: 7, hint: '' },
+    gorilla: { name: 'Gorilla', aim: 'any', cd: 12, hint: 'Tap a square. The gorilla ground-pounds everything within 3 squares (both sides, closer = deadlier).' },
+    pacman: { name: 'Pac-Man', aim: 'any', cd: 6, hint: 'Tap a square. Pac-Man spawns there and chomps 5 squares in the juiciest straight line (he wraps around edges).' },
+    laser: { name: 'Orbital Laser', aim: 'enemy', cd: 6, hint: 'Tap an enemy piece. A beam from orbit vaporises it and melts the square.' },
+    airstrike: { name: 'Carpet Bomb', aim: 'any', cd: 8, hint: 'Tap any square: a jet carpet-bombs its row or column (whichever hurts them more). 70% per piece, both sides.' },
+    lightning: { name: 'Storm', aim: 'none', cd: 6, hint: '' },
+    tsunami: { name: 'Tsunami', aim: 'none', cd: 8, hint: '' },
+    quake: { name: 'Earthquake', aim: 'none', cd: 7, hint: '' },
+    zombie: { name: 'Zombies', aim: 'none', cd: 9, hint: '' },
+    chainsaw: { name: 'Chainsaw', aim: 'own', cd: 6, hint: 'Tap one of your pieces. It revs a chainsaw and charges 4 squares, slicing through everything.' },
+    mines: { name: 'Landmines', aim: 'none', cd: 7, hint: '' },
+    tornado: { name: 'Tornado', aim: 'any', cd: 8, hint: 'Tap a square. A tornado touches down there and roams the board for 3 turns, throwing pieces around.' },
+    flare: { name: 'Solar Flare', aim: 'none', cd: 8, hint: '' },
     meteor: { name: 'Meteors', aim: 'none', cd: 6, hint: '' },
-    quake: { name: 'Earthquake', aim: 'none', cd: 6, hint: '' },
     blackhole: { name: 'Black Hole', aim: 'any', cd: 9, hint: 'Tap a square. Everything within 2 squares gets sucked in (both sides).' },
-    tornado: { name: 'Tornado', aim: 'any', cd: 6, hint: 'Tap a square. The tornado spins its 3×3 around and flings the middle piece.' },
     mind: { name: 'Mind Control', aim: 'enemy', cd: 9, hint: 'Tap an enemy piece. It joins your side.' },
     clone: { name: 'Clone', aim: 'own', cd: 5, hint: 'Tap one of your pieces to duplicate it next to itself.' },
     necro: { name: 'Necromancy', aim: 'none', cd: 7, hint: '' },
@@ -637,7 +650,7 @@
     final: { name: 'Final Strike', aim: 'none', cd: 0, hint: '' },
   };
   const MAIN_POWERS = ['sniper', 'note', 'nuke'];
-  const CHAOS_POWERS = ['lightning', 'airstrike', 'meteor', 'quake', 'blackhole', 'tornado', 'mind', 'clone', 'necro', 'kamikaze', 'roulette'];
+  const CHAOS_POWERS = ['santa', 'gorilla', 'pacman', 'laser', 'airstrike', 'lightning', 'tsunami', 'quake', 'zombie', 'chainsaw', 'mines', 'tornado', 'flare', 'meteor', 'blackhole', 'mind', 'clone', 'necro', 'kamikaze', 'roulette'];
   const pwCd = (k) => (k === 'nuke' ? Math.max(2, Math.min(20, settings.nukeCd || 8)) : POWERS[k].cd);
   const svgI = (body) => `<svg viewBox="0 0 24 24">${body}</svg>`;
   const PW_ICON = {
@@ -656,6 +669,15 @@
     kamikaze: svgI('<circle cx="11" cy="14" r="7"/><path d="M15 8l2-2M17 6l1-3M18 7l3-1"/>'),
     roulette: svgI('<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="16" cy="16" r="1.5" fill="currentColor"/><circle cx="16" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="16" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
     final: svgI('<path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4.1 3 5.2V18h8v-2.8c1.8-1.1 3-2.8 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1.4" fill="currentColor"/><path d="M10 21h4M10 18v3M14 18v3"/>'),
+    santa: svgI('<path d="M5 13c0-5 3-9 8-9l6 5-4 1"/><circle cx="19.5" cy="9.5" r="1.5" fill="currentColor"/><path d="M4 13h13v2a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M8 16.5h5"/>'),
+    gorilla: svgI('<path d="M7 9a5 5 0 0 1 10 0v2c2 1 3 3 3 5v4h-4l-1-4H9l-1 4H4v-4c0-2 1-4 3-5z"/><path d="M10 9h.01M14 9h.01" stroke-width="3"/><path d="M10 13h4"/>'),
+    pacman: svgI('<path d="M21 6.5A9 9 0 1 0 21 17.5L12 12z" fill="currentColor" stroke="none"/><circle cx="11" cy="7" r="1.3" fill="#000" stroke="none"/>'),
+    laser: svgI('<path d="M12 2v12"/><path d="M9 2h6"/><path d="M7 21l2-5h6l2 5"/><circle cx="12" cy="17" r="2" fill="currentColor"/><path d="M4 14l3 1M20 14l-3 1"/>'),
+    tsunami: svgI('<path d="M2 18c2 0 3-2 5-2s3 2 5 2 3-2 5-2 3 2 5 2"/><path d="M3 14c0-6 5-10 11-10-3 2-4 5-3 7 1 1 3 1 4 0"/>'),
+    zombie: svgI('<path d="M6 21v-6l-3-3 3-2 2-6h8l2 6 3 2-3 3v6"/><path d="M9 9h2M13 10h2"/><path d="M10 14l1 1 1-1 1 1 1-1"/>'),
+    chainsaw: svgI('<rect x="2" y="9" width="7" height="7" rx="2"/><path d="M9 10.5h11a2 2 0 0 1 0 4H9z"/><path d="M11 10.5v-1M14 10.5v-1M17 10.5v-1M11 14.5v1M14 14.5v1M17 14.5v1"/>'),
+    mines: svgI('<circle cx="12" cy="14" r="6"/><path d="M12 8V4M12 4l3-2"/><path d="M6 20h12" /><circle cx="12" cy="14" r="1.5" fill="currentColor"/>'),
+    flare: svgI('<circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>'),
     chaos: svgI('<path d="M12 2l2.4 6.6L21 9l-5 4.4L17.6 21 12 17l-5.6 4L8 13.4 3 9l6.6-.4z"/>'),
   };
   let powerPick = null, chaosOpen = false;
@@ -669,6 +691,151 @@
   /** Chaos can drop pawns on the first / last rank: they get promoted to queens on the spot. */
   function fixPawns(board) { for (let x = 0; x < 64; x++) { const p = board[x]; if (p && p.type === 'p' && ((x >> 3) === 0 || (x >> 3) === 7)) board[x] = { ...p, type: 'q' }; } }
 
+  // ---- 2.9: lasting chaos ("hazards"), stored on each position as board.hz so takebacks just work ----
+  //  inj[color] = { bites, lock }  injured king: 1 square every 2 turns, eats its own pieces to heal
+  //  lava[{sq,t,by}]  pits nobody can step on   gifts[{sq,t,by}] ticking bombs   mines[{sq,by}] hidden
+  //  burn[{sq,id,color,by}] pieces on fire      vortex{sq,t,by} roaming tornado   decal[{sq,k,t}] cosmetic
+  const HZ0 = () => ({ inj: {}, lava: [], gifts: [], mines: [], burn: [], vortex: null, decal: [] });
+  const hzOf = (board) => (board && board.hz) || null;
+  function cloneHz(h) {
+    const o = HZ0();
+    if (!h) return o;
+    for (const c in h.inj || {}) o.inj[c] = { ...h.inj[c] };
+    ['lava', 'gifts', 'mines', 'burn', 'decal'].forEach((k) => { o[k] = (h[k] || []).map((e) => ({ ...e })); });
+    o.vortex = h.vortex ? { ...h.vortex } : null;
+    return o;
+  }
+  const hzEmpty = (h) => !h || (!Object.keys(h.inj).length && !h.lava.length && !h.gifts.length && !h.mines.length && !h.burn.length && !h.vortex && !h.decal.length);
+  const onLava = (h, sq) => !!h && h.lava.some((l) => l.sq === sq);
+  function injure(hz, color, n) { const cur = hz.inj[color]; hz.inj[color] = { bites: Math.min(3, (cur ? cur.bites : 0) + (n || 2)), lock: 1 }; }
+  function addDecal(hz, sq, k, t) { hz.decal = hz.decal.filter((d) => d.sq !== sq); hz.decal.push({ sq, k, t: t || 6 }); if (hz.decal.length > 28) hz.decal.shift(); }
+  const kingEats = (board, from, to) => { const h = hzOf(board), p = board[from], t = board[to]; return !!(h && p && p.type === 'k' && h.inj[p.color] && t && t.color === p.color && t.type !== 'k' && cheb(from, to) === 1); };
+  /** Hazard rules on top of the normal ones: lava pits, and the injured king. */
+  function hzMoveOk(board, from, to) {
+    const h = hzOf(board); if (!h) return true;
+    if (onLava(h, to)) return false;
+    const p = board[from];
+    if (p && p.type === 'k' && h.inj[p.color]) {
+      if (cheb(from, to) !== 1) return false;
+      if (kingEats(board, from, to)) return true;
+      return !h.inj[p.color].lock;
+    }
+    return true;
+  }
+  function hzWhy(board, from, to) {
+    const h = hzOf(board); if (!h) return '';
+    const l = h.lava.find((x) => x.sq === to);
+    if (l) return `That square is a lava pit. Nobody can step there for ${Math.ceil(l.t / 2)} more turn${Math.ceil(l.t / 2) === 1 ? '' : 's'}.`;
+    const p = board[from];
+    if (p && p.type === 'k' && h.inj[p.color]) {
+      const i = h.inj[p.color];
+      if (cheb(from, to) !== 1 || i.lock) return `Your king is injured 🩸 It limps 1 square every 2 turns${i.lock ? ' and has to rest this turn' : ''}. Eat one of your own pieces next to it to heal (${i.bites} bite${i.bites === 1 ? '' : 's'} left).`;
+    }
+    return '';
+  }
+  /** Runs after every move: mines, fire, gifts, lava, the roaming tornado, zombies. Mutates the new position. */
+  function worldTick(m) {
+    if (!G || G.variant === 'normal') return;
+    const n = G.positions.length, prev = G.positions[n - 2];
+    const base = m.hzNext !== undefined ? m.hzNext : hzOf(prev);
+    const board = G.board;
+    if (!base && !board.some((p) => p && p.z)) return;
+    const hz = cloneHz(base);
+    const ev = [], wr = [], wc = [];
+    const kill = (x, how, by) => { const p = board[x]; if (!hittable(p)) return false; wr.push({ sq: x, p, how, by }); board[x] = null; return true; };
+    const boomAt = (x, by, k) => {
+      const p = board[x];
+      if (p && p.type === 'k') { injure(hz, p.color, 1); ev.push({ k, sq: x, king: true }); }
+      else { kill(x, k, by); ev.push({ k, sq: x }); }
+      addDecal(hz, x, 'crater');
+      around(x, 1).forEach((y) => { if (hittable(board[y]) && Math.random() < 0.5) kill(y, k, by); });
+    };
+    // 1. landmines go off under enemy feet
+    if (!m.power && !m.drop && m.to < 64) {
+      const i = hz.mines.findIndex((x) => x.sq === m.to && x.by !== m.color);
+      if (i >= 0) { const mine = hz.mines.splice(i, 1)[0]; boomAt(m.to, mine.by, 'mine'); }
+    }
+    // 2. the injured king: limp, rest, or eat
+    const inj = hz.inj[m.color], had = hzOf(prev) && hzOf(prev).inj[m.color];
+    if (inj && had) {
+      if (m.chomp) { inj.bites--; inj.lock = 0; ev.push({ k: 'chomp', sq: m.to, healed: inj.bites <= 0, left: inj.bites }); if (inj.bites <= 0) delete hz.inj[m.color]; }
+      else if (m.type === 'k' && !m.power && !m.drop && m.from !== m.to) inj.lock = 1;
+      else inj.lock = Math.max(0, inj.lock - 1);
+    }
+    // 3. burning pieces that did not move turn to ash at the end of their side's turn
+    hz.burn.filter((b) => b.color === m.color).forEach((b) => { const p = board[b.sq]; if (p && p.id === b.id && kill(b.sq, 'burn', b.by)) { ev.push({ k: 'burn', sq: b.sq }); addDecal(hz, b.sq, 'ash'); } });
+    hz.burn = hz.burn.filter((b) => b.color !== m.color);
+    // 4. ticking gifts
+    hz.gifts.forEach((g) => { g.t--; });
+    hz.gifts.filter((g) => g.t <= 0).forEach((g) => boomAt(g.sq, g.by, 'gift'));
+    hz.gifts = hz.gifts.filter((g) => g.t > 0);
+    // 5. lava: anything that ends up in a pit falls in
+    hz.lava.forEach((l) => { l.t--; if (hittable(board[l.sq]) && kill(l.sq, 'lava', l.by)) ev.push({ k: 'lava', sq: l.sq }); });
+    hz.lava = hz.lava.filter((l) => l.t > 0);
+    // 6. the roaming tornado
+    if (hz.vortex) {
+      const v = hz.vortex;
+      if (v.fresh) delete v.fresh;
+      else {
+        const from = v.sq, to = pick(around(from, 2)); v.sq = to; v.t--;
+        const e = { k: 'vortex', from, sq: to };
+        const p = board[to];
+        if (hittable(p)) {
+          board[to] = null;
+          if (Math.random() < 0.25) { wr.push({ sq: to, p, how: 'flung', by: v.by }); e.lost = true; }
+          else { const empty = []; board.forEach((q, x) => { if (!q && x !== to && !onLava(hz, x)) empty.push(x); }); const y = empty.length ? pick(empty) : to; board[y] = p; e.to = y; }
+        }
+        ev.push(e);
+        if (v.t <= 0) { hz.vortex = null; ev.push({ k: 'vortexEnd', sq: to }); }
+      }
+    }
+    // 7. zombies of the side about to move shamble, bite, infect, rip apart
+    const zc = other(m.color), zs = [];
+    board.forEach((p, x) => { if (p && p.z && p.color === zc) zs.push(x); });
+    shuffleArr(zs).slice(0, 8).forEach((x) => {
+      const zp = board[x]; if (!zp || !zp.z || zp.color !== zc) return;
+      const adj = around(x, 1);
+      const prey = adj.filter((y) => board[y] && board[y].color !== zc);
+      const king = prey.find((y) => board[y].type === 'k');
+      if (king != null && Math.random() < 0.4) { injure(hz, board[king].color, 1); ev.push({ k: 'bite', from: x, sq: king, king: true }); return; }
+      const food = prey.filter((y) => board[y].type !== 'k');
+      if (food.length && Math.random() < 0.75) {
+        const y = pick(food), v = board[y];
+        if (Math.random() < 0.5) { board[y] = { ...v, color: zc, z: 1 }; wc.push({ sq: y, p: v, by: zc }); ev.push({ k: 'infect', from: x, sq: y }); }
+        else { kill(y, 'zombie', zc); board[y] = zp; board[x] = null; ev.push({ k: 'rip', from: x, sq: y }); addDecal(hz, y, 'blood'); }
+        return;
+      }
+      const steps = adj.filter((y) => !board[y] && !onLava(hz, y));
+      if (!steps.length) return;
+      const foes = []; board.forEach((p, y) => { if (p && p.color !== zc) foes.push(y); });
+      const near = (y) => foes.reduce((a, f) => Math.min(a, cheb(f, y)), 9);
+      const y = Math.random() < 0.7 ? steps.sort((a, b) => near(a) - near(b))[0] : pick(steps);
+      board[y] = zp; board[x] = null; ev.push({ k: 'shamble', from: x, sq: y });
+    });
+    // 8. decals fade
+    hz.decal.forEach((d) => { d.t--; }); hz.decal = hz.decal.filter((d) => d.t > 0);
+    fixPawns(board);
+    board.hz = hzEmpty(hz) ? null : hz;
+    if (ev.length) m.world = ev;
+    if (wr.length) m.wRemoved = wr;
+    if (wc.length) m.wConverted = wc;
+  }
+  /** The bot's engine does not know about hazards: repair its move, and let an injured king heal. */
+  function hzBotMove(m, color) {
+    const board = G.board, h = hzOf(board);
+    if (!h) return m;
+    const k = E.findKing(board, color);
+    if (k >= 0 && h.inj[color]) {
+      const food = around(k, 1).filter((y) => kingEats(board, k, y)).sort((a, b) => (VALUES[board[a].type] || 3) - (VALUES[board[b].type] || 3));
+      if (food.length && Math.random() < 0.65) return { from: k, to: food[0] };
+    }
+    if (m && hzMoveOk(board, m.from, m.to)) return m;
+    const all = E.generateMoves(board, color, rules()).filter((x) => hzMoveOk(board, x.from, x.to) && !(board[x.to] && board[x.to].color === color));
+    if (!all.length) return null;
+    const val = (x) => (board[x.to] ? (VALUES[board[x.to].type] || 3) * 10 : 0) + Math.random() * 3;
+    return all.sort((a, b) => val(b) - val(a))[0];
+  }
+
   function killsOf(color, upto) {
     let k = 0;
     const n = upto == null ? G.moves.length : upto;
@@ -678,6 +845,8 @@
       if (m.lost && m.color !== color) k++;
       if (m.removed) { k += m.removed.filter((r) => r.p.color !== color && (m.color === color)).length; if (m.power === 'note' && m.color === color) k++; }
       if (m.converted && m.color === color) k += m.converted.filter((c) => c.from !== color).length;
+      if (m.wRemoved) k += m.wRemoved.filter((r) => r.by === color && r.p.color !== color).length;
+      if (m.wConverted) k += m.wConverted.filter((c) => c.by === color).length;
     }
     return k;
   }
@@ -688,6 +857,7 @@
       if (m.captured && m.captured.color === color) out.push(m.captured.type);
       if (m.lost && m.lost.color === color) out.push(m.lost.type);
       if (m.removed) m.removed.forEach((r) => { if (r.p.color === color) out.push(r.p.type); });
+      if (m.wRemoved) m.wRemoved.forEach((r) => { if (r.p.color === color) out.push(r.p.type); });
       if (m.added && m.power === 'necro' && m.color === color) m.added.forEach((a) => { const i = out.indexOf(a.p.type); if (i >= 0) out.splice(i, 1); });
     }
     return out.filter((t) => t !== 'k');
@@ -719,6 +889,7 @@
     const board = board0.slice();
     const O = other(color);
     const removed = [], converted = [], added = [], fx = {};
+    const hz = cloneHz(hzOf(board0));
     const kill = (x, how) => { if (hittable(board[x])) { removed.push({ sq: x, p: board[x], how }); board[x] = null; return true; } return false; };
     if (POWERS[kind].aim !== 'none' && !validTarget(kind, sq, color, board)) return null;
     switch (kind) {
@@ -731,71 +902,197 @@
         if (!removed.length && !fx.spared.length) return null;
         break;
       }
-      case 'lightning': {
-        const chain = [sq]; kill(sq, 'bolt');
-        let cur = sq;
-        for (let i = 0; i < 3 && Math.random() < 0.8; i++) {
-          const next = around(cur, 2).filter((x) => hittable(board[x]) && board[x].color === O);
-          if (!next.length) break;
-          cur = pick(next); chain.push(cur); kill(cur, 'bolt');
+      case 'santa': {
+        // Santa drops 6 gifts. On a piece: instant gore. On a king: injured. On an empty tile: a ticking bomb.
+        fx.drops = []; fx.dir = color === 'w' ? 1 : -1;
+        const used = new Set();
+        for (let i = 0; i < 6; i++) {
+          const r = Math.random();
+          const pool = [];
+          for (let x = 0; x < 64; x++) { if (used.has(x)) continue; const p = board[x]; if (r < 0.45 ? (p && p.color === O) : r < 0.6 ? !!p : !p) pool.push(x); }
+          if (!pool.length) continue;
+          const x = pick(pool); used.add(x);
+          const p = board[x];
+          if (p && p.type === 'k') { injure(hz, p.color, 2); fx.drops.push({ sq: x, k: 'king', color: p.color }); addDecal(hz, x, 'blood'); }
+          else if (p) { kill(x, 'gift'); fx.drops.push({ sq: x, k: 'gore' }); addDecal(hz, x, 'blood'); }
+          else { hz.gifts.push({ sq: x, t: 3, by: color }); fx.drops.push({ sq: x, k: 'tick' }); fx.ev = (fx.ev || 0) + 0.6; }
         }
-        fx.chain = chain;
+        if (!fx.drops.length) return null;
+        fx.drops.sort((a, b) => (a.sq % 8) - (b.sq % 8));
+        break;
+      }
+      case 'gorilla': {
+        fx.center = sq; fx.rings = [[], [], [], []];
+        const odds = [1, 1, 0.75, 0.5];
+        [sq].concat(around(sq, 3)).forEach((x) => { const d = cheb(x, sq); if (hittable(board[x]) && Math.random() < odds[d]) { fx.rings[d].push(x); kill(x, 'pound'); } });
+        addDecal(hz, sq, 'crater', 8);
+        if (!removed.length) return null;
+        break;
+      }
+      case 'pacman': {
+        // Pick the straight line (with Pac-Man wrap-around) that eats the most enemy value.
+        let best = null;
+        for (const [dr, df] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+          const path = [sq]; let r = sq >> 3, f = sq % 8;
+          for (let i = 0; i < 5; i++) { r = (r + dr + 8) % 8; f = (f + df + 8) % 8; path.push(r * 8 + f); }
+          let v = 0; path.forEach((x) => { const p = board[x]; if (hittable(p)) v += (p.color === O ? 1 : -1.2) * (VALUES[p.type] || 3); });
+          v += Math.random() * 0.5 + (path.some((x) => hittable(board[x])) ? 100 : 0);
+          if (!best || v > best.v) best = { path, dr, df, v };
+        }
+        fx.path = best.path; fx.dir = [best.dr, best.df]; fx.eaten = [];
+        best.path.forEach((x) => { if (kill(x, 'pac')) fx.eaten.push(x); });
+        if (!fx.eaten.length) return null;
+        break;
+      }
+      case 'laser': {
+        kill(sq, 'laser'); fx.center = sq; fx.splash = [];
+        around(sq, 1).forEach((x) => { if (hittable(board[x]) && Math.random() < 0.25) { kill(x, 'laser'); fx.splash.push(x); } });
+        addDecal(hz, sq, 'melt', 10);
         break;
       }
       case 'airstrike': {
-        const r = sq >> 3; fx.rank = r; fx.bombs = [];
-        for (let f = 0; f < 8; f++) { const x = r * 8 + f; if (hittable(board[x])) { const hit = Math.random() < 0.6; fx.bombs.push({ sq: x, hit }); if (hit) kill(x, 'bomb'); } else if (Math.random() < 0.4) fx.bombs.push({ sq: x, hit: false }); }
+        // Carpet bombing along the row or the column through the square, whichever is better for us.
+        const lines = [{ col: false, sqs: [0, 1, 2, 3, 4, 5, 6, 7].map((f) => (sq >> 3) * 8 + f) }, { col: true, sqs: [0, 1, 2, 3, 4, 5, 6, 7].map((r) => r * 8 + (sq % 8)) }];
+        const worth = (l) => l.sqs.reduce((s, x) => { const p = board[x]; return s + (hittable(p) ? (p.color === O ? 1 : -1) * (VALUES[p.type] || 3) : 0); }, 0);
+        const line = worth(lines[1]) > worth(lines[0]) ? lines[1] : lines[0];
+        fx.col = line.col; fx.line = line.col ? sq % 8 : sq >> 3; fx.rank = sq >> 3; fx.bombs = [];
+        line.sqs.forEach((x) => { if (hittable(board[x])) { const hit = Math.random() < 0.7; fx.bombs.push({ sq: x, hit }); if (hit) { kill(x, 'bomb'); addDecal(hz, x, 'crater'); } } else if (!board[x]) { fx.bombs.push({ sq: x, hit: false }); if (Math.random() < 0.5) addDecal(hz, x, 'crater', 4); } else fx.bombs.push({ sq: x, hit: false }); });
         if (!removed.length && !fx.bombs.some((b) => board0[b.sq])) return null;
         break;
       }
-      case 'meteor': {
-        const occ = []; board.forEach((p, x) => { if (hittable(p)) occ.push(x); });
-        const hits = new Set();
-        for (let i = 0; i < 7; i++) hits.add(Math.random() < 0.6 && occ.length ? pick(occ) : Math.floor(Math.random() * 64));
-        fx.hits = [...hits];
-        fx.hits.forEach((x) => kill(x, 'meteor'));
-        sq = fx.hits[0];
+      case 'lightning': {
+        // Lightning storm: 5 bolts. Mostly enemies, some of yours, some empty tiles.
+        fx.bolts = []; const used = new Set();
+        for (let i = 0; i < 5; i++) {
+          const r = Math.random(), pool = [];
+          for (let x = 0; x < 64; x++) { if (used.has(x)) continue; const p = board[x]; if (r < 0.65 ? hittable(p) && p.color === O : r < 0.8 ? hittable(p) : !p) pool.push(x); }
+          const x = pool.length ? pick(pool) : Math.floor(Math.random() * 64); used.add(x);
+          const hit = kill(x, 'skeleton'); fx.bolts.push({ sq: x, hit });
+          addDecal(hz, x, hit ? 'ash' : 'scorch', 5);
+        }
+        sq = fx.bolts[0].sq;
         break;
       }
-      case 'quake': {
-        fx.cracks = []; fx.moves = [];
-        const sqs = []; board.forEach((p, x) => { if (hittable(p)) sqs.push(x); });
-        shuffleArr(sqs).forEach((x) => {
-          if (!hittable(board[x])) return;
-          const r = Math.random();
-          if (r < 0.12) { kill(x, 'crack'); fx.cracks.push(x); }
-          else if (r < 0.5) { const to = around(x, 1).filter((y) => !board[y]); if (to.length) { const y = pick(to); board[y] = board[x]; board[x] = null; fx.moves.push([x, y]); } }
-        });
+      case 'tsunami': {
+        // A wall of water crashes sideways: everything slides 2 files, whatever goes off the edge drowns.
+        let best = null;
+        for (const dir of [1, -1]) {
+          const b = board0.slice(), rem = [], mv = [];
+          for (let r = 0; r < 8; r++) {
+            const files = dir > 0 ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+            for (const f of files) {
+              const x = r * 8 + f, p = b[x];
+              if (!p || p.type === 'k') continue;
+              let to = f, drown = false;
+              for (let s = 1; s <= 2; s++) { const nf = f + dir * s; if (nf < 0 || nf > 7) { drown = true; break; } if (b[r * 8 + nf]) break; to = nf; }
+              if (drown) { rem.push({ sq: x, p }); b[x] = null; continue; }
+              if (to !== f) { b[r * 8 + to] = p; b[x] = null; mv.push([x, r * 8 + to]); }
+            }
+          }
+          const v = rem.reduce((s, q) => s + (q.p.color === O ? 1 : -1) * (VALUES[q.p.type] || 3), 0) + Math.random() * 0.4;
+          if (!best || v > best.v) best = { dir, b, rem, mv, v };
+        }
+        for (let x = 0; x < 64; x++) board[x] = best.b[x];
+        best.rem.forEach((q) => removed.push({ sq: q.sq, p: q.p, how: 'drown' }));
+        fx.dir = best.dir; fx.moves = best.mv; fx.drowned = best.rem.map((q) => q.sq);
+        hz.mines = hz.mines.filter((m) => !board[m.sq]);
+        if (!removed.length && !fx.moves.length) return null;
         sq = 27;
         break;
       }
-      case 'blackhole': {
-        fx.center = sq; fx.eaten = []; fx.pulled = [];
-        if (kill(sq, 'void')) fx.eaten.push(sq);
-        around(sq, 1).forEach((x) => { if (hittable(board[x]) && Math.random() < 0.7) { kill(x, 'void'); fx.eaten.push(x); } });
-        around(sq, 2).filter((x) => cheb(x, sq) === 2).forEach((x) => {
-          if (!hittable(board[x])) return;
-          if (Math.random() < 0.4) { kill(x, 'void'); fx.eaten.push(x); return; }
-          const y = ((x >> 3) + Math.sign((sq >> 3) - (x >> 3))) * 8 + (x % 8) + Math.sign((sq % 8) - (x % 8));
-          if (!board[y]) { board[y] = board[x]; board[x] = null; fx.pulled.push([x, y]); }
+      case 'quake': {
+        // The board cracks open: 5 tiles become lava pits for 3 turns, pieces get shoved around.
+        fx.lava = []; fx.cracks = []; fx.moves = [];
+        const cand = []; for (let x = 0; x < 64; x++) if (!(board[x] && board[x].type === 'k') && !hz.lava.some((l) => l.sq === x)) cand.push(x);
+        shuffleArr(cand);
+        const occ = cand.filter((x) => hittable(board[x]) && board[x].color === O);
+        const picks = new Set(occ.slice(0, 2).filter(() => Math.random() < 0.7));
+        for (const x of cand) { if (picks.size >= 5) break; picks.add(x); }
+        picks.forEach((x) => { fx.lava.push(x); hz.lava.push({ sq: x, t: 7, by: color }); if (kill(x, 'lava')) fx.cracks.push(x); });
+        const sqs = []; board.forEach((p, x) => { if (hittable(p)) sqs.push(x); });
+        shuffleArr(sqs).forEach((x) => {
+          if (!hittable(board[x]) || Math.random() > 0.3) return;
+          const to = around(x, 1).filter((y) => !board[y] && !picks.has(y));
+          if (to.length) { const y = pick(to); board[y] = board[x]; board[x] = null; fx.moves.push([x, y]); }
         });
-        if (!fx.eaten.length && !fx.pulled.length) return null;
+        fx.ev = 1;
+        sq = 27;
+        break;
+      }
+      case 'zombie': {
+        // The dead rise from the squares where they died, on your side, and shamble every turn.
+        const spots = []; const seen = new Set();
+        for (let i = G.moves.length - 1; i >= 0 && spots.length < 4; i--) {
+          const m = G.moves[i];
+          const deaths = [];
+          if (m.captured) deaths.push({ sq: m.to, t: m.captured.type });
+          if (m.lost) deaths.push({ sq: m.from, t: m.lost.type });
+          (m.removed || []).forEach((r) => deaths.push({ sq: r.sq, t: r.p.type }));
+          (m.wRemoved || []).forEach((r) => deaths.push({ sq: r.sq, t: r.p.type }));
+          deaths.forEach((d) => { if (spots.length < 4 && !seen.has(d.sq) && !board[d.sq] && d.t !== 'k' && !hz.lava.some((l) => l.sq === d.sq)) { seen.add(d.sq); spots.push(d); } });
+        }
+        if (!spots.length) return null;
+        spots.forEach((d) => { const p = { id: newPieceId(board), color, type: d.t, z: 1 }; board[d.sq] = p; added.push({ sq: d.sq, p }); addDecal(hz, d.sq, 'blood', 8); });
+        fx.ev = spots.length;
+        sq = spots[0].sq;
+        break;
+      }
+      case 'chainsaw': {
+        let best = null;
+        for (const [dr, df] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          const path = []; let r = sq >> 3, f = sq % 8;
+          for (let i = 0; i < 4; i++) { r += dr; f += df; if (r < 0 || r > 7 || f < 0 || f > 7) break; const x = r * 8 + f; if (board[x] && board[x].type === 'k') break; path.push(x); }
+          if (!path.length) continue;
+          let v = 0; path.forEach((x) => { const p = board[x]; if (p) v += (p.color === O ? 1 : -1.3) * (VALUES[p.type] || 3); });
+          v += Math.random() * 0.6;
+          if (!best || v > best.v) best = { path, v };
+        }
+        if (!best) return null;
+        fx.from = sq; fx.path = best.path; fx.sliced = [];
+        const me = board[sq]; board[sq] = null;
+        best.path.forEach((x) => { if (kill(x, 'saw')) { fx.sliced.push(x); addDecal(hz, x, 'blood', 7); } });
+        const end = best.path[best.path.length - 1];
+        board[end] = me; fx.to = end;
+        hz.mines = hz.mines.filter((m) => m.sq !== end);
+        break;
+      }
+      case 'mines': {
+        const ranks = color === 'w' ? [3, 4, 5, 6] : [4, 3, 2, 1];
+        const pool = []; for (let x = 0; x < 64; x++) if (!board[x] && !hz.mines.some((m) => m.sq === x) && !hz.lava.some((l) => l.sq === x)) pool.push(x);
+        if (!pool.length) return null;
+        const pref = shuffleArr(pool.filter((x) => ranks.includes(x >> 3))), rest = shuffleArr(pool.filter((x) => !ranks.includes(x >> 3)));
+        fx.mines = pref.concat(rest).slice(0, 4);
+        fx.mines.forEach((x) => hz.mines.push({ sq: x, by: color }));
+        fx.ev = 3;
+        sq = fx.mines[0];
         break;
       }
       case 'tornado': {
+        // Touches down, flings what is there and spins the ring, then roams for 3 turns.
         fx.center = sq; fx.moves = []; fx.flung = null;
-        const ring = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]]
-          .map(([dr, df]) => [(sq >> 3) + dr, (sq % 8) + df]).filter(([r, f]) => r >= 0 && r < 8 && f >= 0 && f < 8).map(([r, f]) => r * 8 + f)
-          .filter((x) => !(board[x] && board[x].type === 'k'));
-        const k = 1 + Math.floor(Math.random() * 3);
+        const ring = around(sq, 1).filter((x) => !(board[x] && board[x].type === 'k') && !hz.lava.some((l) => l.sq === x));
         const vals = ring.map((x) => board[x]);
-        if (!vals.some(Boolean) && !hittable(board[sq])) return null;
+        const k = 1 + Math.floor(Math.random() * 3);
         ring.forEach((x, i) => { board[x] = vals[(i - k + ring.length) % ring.length]; });
         ring.forEach((x, i) => { const from = ring[(i - k + ring.length) % ring.length]; if (vals[(i - k + ring.length) % ring.length]) fx.moves.push([from, x]); });
         if (hittable(board[sq])) {
           if (Math.random() < 0.3) { kill(sq, 'flung'); fx.flung = { from: sq, to: null }; }
-          else { const empty = []; board.forEach((p, x) => { if (!p) empty.push(x); }); const to = pick(empty); board[to] = board[sq]; board[sq] = null; fx.flung = { from: sq, to }; }
+          else { const empty = []; board.forEach((p, x) => { if (!p && !hz.lava.some((l) => l.sq === x)) empty.push(x); }); const to = pick(empty); board[to] = board[sq]; board[sq] = null; fx.flung = { from: sq, to }; }
         }
+        hz.vortex = { sq, t: 6, by: color, fresh: 1 };
+        fx.ev = 1.5;
+        break;
+      }
+      case 'flare': {
+        // The enemy half of the board catches fire: burning pieces that don't move next turn turn to ash.
+        const half = color === 'w' ? [4, 5, 6, 7] : [0, 1, 2, 3];
+        fx.half = half; fx.burn = [];
+        const pool = []; board.forEach((p, x) => { if (hittable(p) && p.color === O && half.includes(x >> 3) && !hz.burn.some((b) => b.id === p.id)) pool.push(x); });
+        shuffleArr(pool).forEach((x) => { if (fx.burn.length < 5 && Math.random() < 0.7) fx.burn.push(x); });
+        if (!fx.burn.length && pool.length) fx.burn.push(pool[0]);
+        if (!fx.burn.length) return null;
+        fx.burn.forEach((x) => hz.burn.push({ sq: x, id: board[x].id, color: O, by: color }));
+        fx.ev = fx.burn.reduce((s, x) => s + (VALUES[board[x].type] || 3), 0) * 0.75;
         break;
       }
       case 'mind': { const p = board[sq]; converted.push({ sq, p, from: p.color }); board[sq] = { ...p, color }; break; }
@@ -817,9 +1114,9 @@
         sq = added[0].sq;
         break;
       }
-      case 'kamikaze': { fx.center = sq; kill(sq, 'self'); around(sq, 1).forEach((x) => kill(x, 'blast')); break; }
+      case 'kamikaze': { fx.center = sq; kill(sq, 'self'); around(sq, 1).forEach((x) => kill(x, 'blast')); addDecal(hz, sq, 'crater'); break; }
       case 'roulette': {
-        const kinds = ['sniper', 'note', 'nuke', 'lightning', 'airstrike', 'meteor', 'quake', 'blackhole', 'tornado', 'mind', 'clone', 'kamikaze', 'necro'];
+        const kinds = ['sniper', 'note', 'nuke', 'santa', 'gorilla', 'pacman', 'laser', 'airstrike', 'lightning', 'tsunami', 'quake', 'zombie', 'chainsaw', 'mines', 'tornado', 'flare', 'meteor', 'blackhole', 'mind', 'clone', 'kamikaze', 'necro'];
         for (let tries = 0; tries < 30; tries++) {
           const k = pick(kinds), backfire = Math.random() < 0.25;
           const as = backfire ? O : color;
@@ -836,7 +1133,12 @@
       default: return null;
     }
     fixPawns(board);
-    return { kind, sq, board, removed, converted, added, fx };
+    if (kind === 'nuke') [sq].concat(around(sq, 1)).forEach((x) => addDecal(hz, x, 'crater', 8));
+    hz.mines = hz.mines.filter((mn) => !board[mn.sq] || board[mn.sq].color === mn.by);
+    hz.gifts = hz.gifts.filter((g) => !board[g.sq]);
+    hz.burn = hz.burn.filter((b) => board[b.sq] && board[b.sq].id === b.id);
+    for (const c of ['w', 'b']) if (hz.inj[c] && E.findKing(board, c) < 0) delete hz.inj[c];
+    return { kind, sq, board, removed, converted, added, fx, hz: hzEmpty(hz) ? null : hz };
   }
   /** Material swing of a plan from `color`'s point of view (used for reviews and by the bot). */
   function planValue(plan, color) {
@@ -845,6 +1147,8 @@
     plan.removed.forEach((r) => { s += (r.p.color === color ? -1 : 1) * v(r.p.type); });
     plan.converted.forEach((c) => { s += (c.from === color ? -2 : 2) * v(c.p.type); });
     plan.added.forEach((a) => { s += (a.p.color === color ? 1 : -1) * v(a.p.type); });
+    if (plan.fx && plan.fx.ev) s += plan.fx.ev;
+    if (plan.fx && plan.fx.drops) plan.fx.drops.forEach((d) => { if (d.k === 'king') s += d.color === color ? -4 : 4; });
     return s;
   }
   function powerTap(sq) {
@@ -889,7 +1193,9 @@
       who: G.mode === 'bot' ? (color === G.human ? 'You' : (G.bot && G.bot.name) || 'The bot') : COLOR_NAME[color],
       targets: plan.removed.map((r) => info(r.sq, r.p)), removed: plan.removed.map((r) => ({ ...info(r.sq, r.p), how: r.how })),
       converted: plan.converted.map((c) => info(c.sq, c.p)), added: plan.added.map((a) => ({ sq: a.sq, type: a.p.type, color: a.p.color })),
-      piece: els, sqName,
+      piece: els, sqName, pc, showMines: G.mode === 'bot' && color === G.human,
+      moveEl: (el, to) => { if (!el) return; const tf = sqTransform(to); el.style.transform = tf; el._tf = tf; el._pos = displayPos(to); },
+      tf: sqTransform,
       square: (x) => { const r = br(), c = squareCenter(x); return { x: r.left + c.x, y: r.top + c.y, s: c.s }; },
       soundOn: () => settings.sound !== false, haptic,
     };
@@ -900,29 +1206,38 @@
     const enemy = plan.removed.filter((r) => r.p.color !== color), own = plan.removed.length - enemy.length;
     const val = planValue(plan, color);
     const ik = plan.inner || kind;
-    const ico = { sniper: '⌖', note: '✎', nuke: '☢', final: '☠', wipe: '✸', lightning: 'ϟ', airstrike: '✈', meteor: '☄', quake: '≋', blackhole: '◉', tornado: '꩜', mind: '◎', clone: '⧉', necro: '✝', kamikaze: '✹', roulette: '⚄' }[kind] || '★';
+    const ico = { santa: '🎅', gorilla: '🦍', pacman: 'ᗧ', laser: '⊚', tsunami: '≈', zombie: 'Ƶ', chainsaw: '⚙', mines: '⊛', flare: '☀', sniper: '⌖', note: '✎', nuke: '☢', final: '☠', wipe: '✸', lightning: 'ϟ', airstrike: '✈', meteor: '☄', quake: '≋', blackhole: '◉', tornado: '꩜', mind: '◎', clone: '⧉', necro: '✝', kamikaze: '✹', roulette: '⚄' }[kind] || '★';
     const hearts = (plan.fx.hearts || []).length;
     const txt = {
       sniper: () => `Sniped the ${NAMES[plan.removed[0].p.type]}.`,
       note: () => `Wrote the ${NAMES[plan.removed[0].p.type]} into the Death Note.`,
       nuke: () => `Nuked ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'}${own ? ` (and ${own} of your own)` : ''}${hearts ? `, ${hearts} by heart attack` : ''}.`,
       final: () => 'Maximum carnage: the Final Strike.', wipe: () => 'Board wipe!',
-      lightning: () => `Lightning chained through ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
-      airstrike: () => `Airstrike on rank ${(plan.fx.rank || 0) + 1}: ${enemy.length} enemy, ${own} own.`,
       meteor: () => `Meteor shower: ${enemy.length} enemy, ${own} own.`,
-      quake: () => `Earthquake! ${plan.removed.length} fell into cracks.`,
       blackhole: () => `The black hole ate ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
-      tornado: () => 'A tornado rearranged everything.',
       mind: () => `Mind-controlled the ${NAMES[plan.converted[0].p.type]}.`,
       clone: () => `Cloned a ${NAMES[plan.added[0].p.type]}.`,
       necro: () => `Raised ${plan.added.map((a) => NAMES[a.p.type]).join(' and ')} from the dead.`,
       kamikaze: () => `Kamikaze took ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'} along.`,
+      santa: () => { const d = plan.fx.drops || []; const kg = d.filter((x) => x.k === 'king').length; return `Ho ho ho! ${d.filter((x) => x.k === 'gore').length} gift${d.filter((x) => x.k === 'gore').length === 1 ? '' : 's'} exploded on impact, ${d.filter((x) => x.k === 'tick').length} ticking${kg ? `, and a king got hurt` : ''}.`; },
+      gorilla: () => `Gorilla ground-pound: ${enemy.length} enemy, ${own} own pieces flattened.`,
+      pacman: () => `Waka waka: Pac-Man ate ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
+      laser: () => `Orbital laser vaporised ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
+      tsunami: () => `Tsunami! Everything washed 2 squares ${plan.fx.dir > 0 ? 'right' : 'left'}, ${plan.removed.length} drowned.`,
+      zombie: () => `${plan.added.length} zombie${plan.added.length === 1 ? '' : 's'} crawled out of the ground.`,
+      chainsaw: () => `Chainsaw rampage through ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
+      mines: () => 'Planted 4 hidden landmines.',
+      flare: () => `Solar flare: ${plan.fx.burn.length} enemy piece${plan.fx.burn.length === 1 ? ' is' : 's are'} on fire. Move or burn.`,
+      quake: () => `Earthquake! 5 lava pits opened${plan.removed.length ? `, ${plan.removed.length} fell in` : ''}.`,
+      lightning: () => `Lightning storm: ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'} electrocuted.`,
+      airstrike: () => `Carpet bombing on ${plan.fx.col ? 'file ' + 'abcdefgh'[plan.fx.line] : 'rank ' + (plan.fx.line + 1)}: ${enemy.length} enemy, ${own} own.`,
+      tornado: () => `A tornado touched down on ${sqName(plan.fx.center)} and will roam for 3 turns.`,
     };
     let text = (txt[ik] || (() => 'Chaos!'))();
     if (plan.inner) text = `Roulette: ${POWERS[ik].name}${plan.fx.roulette.backfire ? ' (BACKFIRE!)' : ''}. ` + text;
     const m = {
       from: sq, to: sq, color, type: (plan.removed[0] && plan.removed[0].p.type) || (plan.added[0] && plan.added[0].p.type) || (plan.converted[0] && plan.converted[0].p.type) || 'p',
-      captured: null, removed: plan.removed, converted: plan.converted, added: plan.added, power: kind, promo: null, illegal: true,
+      captured: null, removed: plan.removed, converted: plan.converted, added: plan.added, power: kind, promo: null, illegal: true, hzNext: plan.hz || null,
       kingCapture: kind === 'final' || kind === 'wipe', rules: rules(), friendly: false, castle: null, check: false,
       review: { cls: kind === 'final' || kind === 'wipe' ? 'brilliant' : val >= 6 ? 'great' : val >= 1 ? 'good' : val === 0 ? 'ok' : val > -4 ? 'miss' : 'blunder', text, best: null },
     };
@@ -982,29 +1297,46 @@
     }
     if (k === 'chaos') {
       const n = CHAOS_POWERS.filter((c) => cdLeft(col, c) === 0).length;
+      if (mine && powerPick && CHAOS_POWERS.includes(powerPick)) return `<button class="pw-btn rip on aiming" data-p="chaos" data-k="${powerPick}" title="Cancel ${POWERS[powerPick].name}">${PW_ICON[powerPick]}<span>${POWERS[powerPick].name}</span><b class="pw-n">✕</b></button>`;
       return `<button class="pw-btn rip${chaosOpen ? ' on' : ''}" data-p="chaos" title="More chaos: ${CHAOS_POWERS.length} extra powers">${PW_ICON.chaos}<span>Chaos</span><b class="pw-n">${n}</b></button>`;
     }
     const left = cdLeft(col, k), cd = pwCd(k);
     return `<button class="pw-btn rip${left ? ' cool' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="${k}" style="--cd:${(left / cd).toFixed(2)}" title="${POWERS[k].name} · cooldown ${cd} turns">${PW_ICON[k]}<span data-cd="${left}">${POWERS[k].name}</span><i class="pw-cd"></i></button>`;
   }
+  /** Pass & Play gets a power bar (and drawer) on each player's side; the spawn bar follows the turn. */
   function renderPowers() {
-    const bar = $('#powerBar'), more = $('#powerMore');
+    const bar = $('#powerBar'), more = $('#powerMore'), barT = $('#powerBarTop'), moreT = $('#powerMoreTop');
     if (!bar) return;
     const show = powersOn() && G.status === 'playing' && G.mode !== 'puzzle';
+    const pnp = G.mode === 'local' && G.status !== 'idle';
+    const bottomColor = flipped ? 'b' : 'w';
+    const sb = $('#spawnBar'), dock = pnp && G.turn !== bottomColor ? $('#dockTop') : $('#dockBottom');
+    if (sb && dock && sb.parentNode !== dock) dock.insertBefore(sb, dock.firstChild);
     bar.hidden = !show;
-    if (more) more.hidden = !show || !chaosOpen;
+    if (barT) barT.hidden = !(show && pnp);
     boardEl.classList.toggle('powering', !!powerPick);
     Object.keys(POWERS).forEach((k) => boardEl.classList.toggle('pw-aim-' + k, powerPick === k));
-    if (!show) { powerPick = null; chaosOpen = false; return; }
-    const col = G.mode === 'bot' ? G.human : G.turn;
-    const mine = G.mode !== 'bot' || G.turn === G.human;
-    bar.innerHTML = MAIN_POWERS.concat(['chaos', 'final']).map((k) => pwButton(k, col, mine)).join('');
-    if (more && chaosOpen) more.innerHTML = CHAOS_POWERS.map((k) => pwButton(k, col, mine)).join('');
+    if (!show) { powerPick = null; chaosOpen = false; [more, moreT].forEach((m) => { if (m) m.hidden = true; }); return; }
+    const sides = pnp && barT ? [[bar, more, bottomColor], [barT, moreT, other(bottomColor)]] : [[bar, more, G.mode === 'bot' ? G.human : G.turn]];
+    if (!(pnp && barT) && moreT) moreT.hidden = true;
+    sides.forEach(([b, mo, col]) => {
+      const mine = G.mode === 'bot' ? G.turn === G.human : G.turn === col;
+      b.dataset.col = col;
+      b.classList.toggle('idle', !mine);
+      b.innerHTML = MAIN_POWERS.concat(['chaos', 'final']).map((k) => pwButton(k, col, mine)).join('');
+      const open = chaosOpen && mine;
+      if (mo) { mo.hidden = !open; mo.dataset.col = col; if (open) mo.innerHTML = CHAOS_POWERS.map((k) => pwButton(k, col, mine)).join(''); }
+    });
   }
   function onPowerClick(e) {
     const b = e.target.closest('.pw-btn'); if (!b || !G) return;
     const k = b.dataset.p, color = G.turn;
-    if (k === 'chaos') { chaosOpen = !chaosOpen; haptic('tick'); renderPowers(); return; }
+    const side = e.currentTarget.dataset.col;
+    if (G.mode === 'local' && side && side !== color) { snackbar(`It's ${COLOR_NAME[color]}'s turn. Your powers wake up on your turn.`); haptic('error'); return; }
+    if (k === 'chaos') {
+      if (b.classList.contains('aiming')) { powerPick = null; haptic('tick'); renderPowers(); updateSquares(); return; }
+      chaosOpen = !chaosOpen; haptic('tick'); renderPowers(); return;
+    }
     if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn.'); return; }
     if (G.status !== 'playing' || G.powering || G.clashing) return;
     if (k === 'final') {
@@ -1015,17 +1347,63 @@
     const left = cdLeft(color, k);
     if (left) { snackbar(`${POWERS[k].name} is recharging: ${left} more turn${left === 1 ? '' : 's'}.`); haptic('error'); return; }
     if (POWERS[k].aim === 'none') {
-      if (!runPower(k, 0)) snackbar(k === 'necro' ? 'Nobody to raise: none of your pieces have died yet.' : 'Nothing would happen right now.');
+      if (!runPower(k, 0)) snackbar(k === 'necro' ? 'Nobody to raise: none of your pieces have died yet.' : k === 'zombie' ? 'No graves to rise from yet: nothing has died on an empty square.' : 'Nothing would happen right now.');
       return;
     }
     powerPick = powerPick === k ? null : k;
+    if (powerPick && CHAOS_POWERS.includes(k)) chaosOpen = false; // get the drawer out of the way while aiming
     spawnPick = null; selected = null;
     haptic('tick');
     renderPowers(); renderSpawn(); updateSquares();
     if (powerPick) snackbar(POWERS[k].hint + ' Uses your turn.');
   }
-  if ($('#powerBar')) $('#powerBar').addEventListener('click', onPowerClick);
-  if ($('#powerMore')) $('#powerMore').addEventListener('click', onPowerClick);
+  ['#powerBar', '#powerMore', '#powerBarTop', '#powerMoreTop'].forEach((sel) => { if ($(sel)) $(sel).addEventListener('click', onPowerClick); });
+
+  /** Hazard decals (lava, gifts, craters, blood, mines, the roaming tornado) + piece states. */
+  function renderHz() {
+    const hzEl = $('#hz'); if (!hzEl || !G) return;
+    const b = viewBoard() || G.board, h = hzOf(b);
+    let html = '';
+    if (h && G.variant !== 'normal') {
+      const at = (x) => `style="transform:${sqTransform(x)}"`;
+      h.decal.forEach((d) => { html += `<i class="hz-d hz-${d.k}" ${at(d.sq)}></i>`; });
+      h.lava.forEach((l) => { html += `<i class="hz-d hz-lava" ${at(l.sq)}><b>${Math.ceil(l.t / 2)}</b></i>`; });
+      h.gifts.forEach((g) => { html += `<i class="hz-d hz-gift" ${at(g.sq)}><b>${g.t}</b></i>`; });
+      const see = (by) => G.status === 'over' || (G.mode === 'bot' && by === G.human);
+      h.mines.forEach((mn) => { if (see(mn.by)) html += `<i class="hz-d hz-mine" ${at(mn.sq)}></i>`; });
+      if (h.vortex) html += `<i class="hz-d hz-vortex" ${at(h.vortex.sq)}><b>${Math.ceil(h.vortex.t / 2)}</b></i>`;
+    }
+    if (hzEl._html !== html) { hzEl.innerHTML = html; hzEl._html = html; }
+    b.forEach((p, x) => {
+      if (!p) return;
+      const el = pieceEls.get(p.id); if (!el) return;
+      el.classList.toggle('zombie', !!p.z);
+      el.classList.toggle('inj', !!(h && p.type === 'k' && h.inj[p.color]));
+      el.classList.toggle('locked', !!(h && p.type === 'k' && h.inj[p.color] && h.inj[p.color].lock));
+      el.classList.toggle('burn', !!(h && h.burn.some((q) => q.id === p.id && q.sq === x)));
+    });
+  }
+  /** Lasting chaos going off after a move: quick, non-blocking effects + a line of text. */
+  function playWorld(ev) {
+    const big = ev.filter((e) => e.k !== 'shamble' && e.k !== 'vortexEnd');
+    if (window.ICPowers && ICPowers.world) {
+      const br = () => boardEl.getBoundingClientRect();
+      ICPowers.world(ev, { board: boardEl, lowb: lowBudget() || !motionOn(), soundOn: () => settings.sound !== false, haptic, square: (x) => { const r = br(), c = squareCenter(x); return { x: r.left + c.x, y: r.top + c.y, s: c.s }; } });
+    }
+    const say = {
+      mine: (e) => e.king ? `💥 LANDMINE on ${sqName(e.sq)}! The king is hurt.` : `💥 LANDMINE on ${sqName(e.sq)}!`,
+      gift: (e) => e.king ? `🎁 A gift blew up on ${sqName(e.sq)}. The king is hurt.` : `🎁 A ticking gift exploded on ${sqName(e.sq)}.`,
+      burn: (e) => `🔥 The piece on ${sqName(e.sq)} burned to ash.`,
+      lava: (e) => `🌋 Something fell into the lava on ${sqName(e.sq)}.`,
+      vortex: (e) => e.lost ? '🌪️ The tornado threw a piece off the board!' : e.to != null ? `🌪️ The tornado threw a piece to ${sqName(e.to)}.` : '',
+      chomp: (e) => e.healed ? '🍖 CHOMP. The king ate his own piece and is fully healed.' : `🍖 CHOMP. The king ate his own piece${e.left ? ` (${e.left} more to heal)` : ''}.`,
+      bite: () => '🧟 A zombie bit the king! He is injured.',
+      infect: (e) => `🧟 The piece on ${sqName(e.sq)} got infected.`,
+      rip: (e) => `🧟 Zombies ripped apart the piece on ${sqName(e.sq)}.`,
+    };
+    const lines = big.map((e) => (say[e.k] ? say[e.k](e) : '')).filter(Boolean);
+    if (lines.length) snackbar(lines.slice(0, 2).join(' '));
+  }
 
   // ---------------------------------------------------------------------------
   // Spawning (Illegal Chess): instead of moving, drop a new piece on any empty square.
@@ -1268,6 +1646,7 @@
       if (pw && runPower(pw.kind, pw.sq, pw.plan)) return;
       const sp = !takesKing ? botSpawnPlan(G.botColor) : null;
       if (sp) { makeSpawn(sp.type, sp.to); return; }
+      m = hzBotMove(m, G.botColor);
       if (m) makeMove(m.from, m.to, m.promo);
       else renderBars();
       });
@@ -1361,6 +1740,7 @@
   }
 
   function renderAll(anim) {
+    document.documentElement.classList.toggle('pnp', !!G && G.mode === 'local' && G.status !== 'idle');
     if (typeof resize === 'function' && boardEl) resize();
     renderPieces(anim);
     updateSquares();
@@ -1453,6 +1833,7 @@
       else if (motion && !stepBack) fadeOut(el);
       else el.remove();
     }
+    try { renderHz(); } catch (e) { console.error(e); }
     clearTimeout(healT);
     healT = setTimeout(healPieces, 1600);
     // Review badge for the move being shown
@@ -1641,7 +2022,7 @@
       el.classList.toggle('hover', drag !== null && hoverSq === sq && drag.moved);
       el.classList.toggle('danger', danger.has(sq));
       let h = '';
-      if (showHints && mover && sq !== selected && (normal ? canMove(selected, sq) : E.canReach(board, selected, sq, R))) {
+      if (showHints && mover && sq !== selected && (normal ? canMove(selected, sq) : (E.canReach(board, selected, sq, R) || kingEats(board, selected, sq)) && hzMoveOk(board, selected, sq))) {
         const t = board[sq];
         const ep = normal && mover.type === 'p' && !t && (sq % 8) !== (selected % 8);
         if (ep) h = 'hint capture';
@@ -1672,6 +2053,8 @@
     if (!p) return;
     if (el && motionOn()) { el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope'); }
     if (G.variant === 'normal') { refuseNormal(from, to, p, t); return; }
+    const hw = hzWhy(G.board, from, to);
+    if (hw) { sound('nope'); snackbar(hw); return; }
     if (t && t.color === p.color && !settings.friendly) { snackbar('Friendly fire is off. Turn on “Kill your own pieces” in House rules.'); return; }
     const why = E.customReason && E.customReason(G.board, from, to);
     if (why) {
@@ -1760,6 +2143,8 @@
       if (m.lost && m.color !== color) list.push(m.lost.type); // won a clash as the defender
       if (m.removed && m.color === color) m.removed.forEach((r) => { if (r.p.color !== color) list.push(r.p.type); });
       if (m.converted && m.color === color) m.converted.forEach((c) => { if (c.from !== color) list.push(c.p.type); });
+      if (m.wRemoved) m.wRemoved.forEach((r) => { if (r.by === color && r.p.color !== color) list.push(r.p.type); });
+      if (m.wConverted) m.wConverted.forEach((c) => { if (c.by === color) list.push(c.p.type); });
     }
     return list;
   }
@@ -2505,6 +2890,8 @@
   // ---------------------------------------------------------------------------
   function afterPush(m) {
     const i = G.moves.length - 1;
+    try { worldTick(m); } catch (e) { console.error(e); }
+    if (m.world || m.chomp) { const game = G, ev = (m.world || []).slice(); if (m.chomp && !ev.some((e) => e.k === 'chomp')) ev.push({ k: 'chomp', sq: m.to }); setTimeout(() => { if (G === game && G.moves[i] === m) playWorld(ev); }, 260); }
     if (m.friendly && (G.mode === 'local' || m.color === G.human)) setTimeout(() => unlock('traitor'), 900);
     G.lastMoveAt = performance.now();
     G.slowTaunted = false;
@@ -3610,12 +3997,21 @@
       const col = $('.board-col');
       size = Math.min(window.innerHeight - 2 * 60 - 40, col.clientWidth - 32 - 30);
     }
+    // Pass & Play: each player has a dock (bar + powers) on their side and the board sits dead centre.
+    if (document.documentElement.classList.contains('pnp')) {
+      const vis = (sel) => { const e = $(sel); return e && !e.hidden && e.offsetHeight ? e.offsetHeight + 6 : 0; };
+      const reserve = Math.max(48, $('#barBottom').offsetHeight) + 8 + vis('#powerBar') + vis('#spawnBar');
+      const pad = vw < 900 ? 12 : 16; // the floating bar tucks away in Pass & Play until you scroll down
+      document.documentElement.style.setProperty('--pnp-pad', pad + 'px');
+      size = vw < 900 ? Math.min(vw - 12, window.innerHeight - 2 * pad - 2 * reserve) : Math.min(window.innerHeight - 2 * pad - 2 * reserve, $('.board-col').clientWidth - 62);
+    }
     size = Math.max(224, Math.floor(size / 8) * 8);
     if (resize.last === size) return;
     resize.last = size;
     document.documentElement.style.setProperty('--board-size', size + 'px');
     moveIndicator();
   }
+  window.addEventListener('scroll', () => { document.documentElement.classList.toggle('pnp-nav', window.scrollY > 40); }, { passive: true });
   window.addEventListener('resize', () => { resize(); clearTimeout(resize._t); resize._t = setTimeout(logLayout, 400); });
 
   /** Logs the on-screen geometry (used by the Android emulator test to find the board and Play button). */
@@ -4270,6 +4666,9 @@
     _plan: (kind, sq, color) => planPower(kind, sq, color || G.turn, G.board),
     _odds: (c, w) => { if (c != null) CLASH_ODDS = c; if (w != null) WIPE_ODDS = w; },
     move: (from, to, promo) => makeMove(from, to, promo || null),
+    _can: (from, to) => canMove(from, to),
+    _botPower: (c) => { const t = performance.now(); const r = botPowerPlan(c || G.turn); return r && { kind: r.kind, sq: r.sq, sc: r.sc, ms: Math.round(performance.now() - t) }; },
+    _undo: () => undo(),
     start: startGame,
     home: () => showHome(),
     choose: (v) => chooseVariant(v),

@@ -9,6 +9,26 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## 🎅 New in 2.9 — WORLD GONE MAD
+- **13 new chaos powers** in the Chaos drawer (now 4 × 6), each with its own cinematic, screen shake, particles, flashes and loud synth SFX:
+  - **Santa Claus**: a sleigh drops gift bombs. Pieces they hit explode in gore, some gifts keep ticking, and a hit king is **injured**.
+  - **Gorilla Rampage**: ground-pound wipes everything within 3 squares (kings excepted).
+  - **Pac-Man**: chomps 5 squares in a straight line, with wrap-around.
+  - **Orbital Laser**: vaporises a piece and leaves a molten crater.
+  - **Carpet Bomb**: a jet bombs a whole rank or file, with fire and smoke.
+  - **Lightning Storm**: 5 bolts that leave skeletons behind.
+  - **Tsunami**: pushes every piece 2 squares; anything pushed off the edge drowns.
+  - **Earthquake**: cracks open lava pits for 3 turns.
+  - **Zombie Outbreak**: fallen pieces rise and wander, infecting or eating pieces they touch.
+  - **Chainsaw Berserker**: charges 4 squares, slicing through pieces.
+  - **Landmines**: 4 hidden mines.
+  - **Tornado**: a vortex now roams for 3 turns, throwing pieces around.
+  - **Solar Flare**: sets the enemy half on fire; pieces that don't move burn to ash.
+- **Living board hazards**: gifts, lava, mines, burning pieces, a roaming vortex and zombies tick every turn. They work with takebacks, and the bot plays around them.
+- **Injured king**: limps (1 square, then rests a turn). The only cure is eating one of his own pieces, with a chomp and blood. Two bites heal him.
+- **Pass & Play redesign**: the board is dead centre and each player has their own power dock on their side (Black's is rotated to face them). The floating bar tucks away while you play.
+- Smoother cinematics: moving props run on the GPU, blood is drawn as real droplets, and titles wrap on small phones.
+
 ## 🌪️ New in 2.8 — MAXIMUM CHAOS
 
 - **Bigger explosions everywhere**: every blast is about 45% larger, with a white flash and screen shake.

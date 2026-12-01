@@ -73,6 +73,12 @@
             p.r += p.grow * dt;
             cx.globalAlpha = Math.min(1, p.life * 1.6) * p.a;
             if (p.r > 0) cx.drawImage(p.k === 'dark' ? S.dark : S.smoke, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+          } else if (p.k === 'drop') { // blood & water: opaque droplets, never additive (no pink blowout)
+            p.vy += p.g * dt; p.vx *= Math.pow(0.97, dt); p.vy *= Math.pow(0.97, dt);
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            if (floor != null && p.y > floor && p.vy > 0) { p.y = floor; p.vy = 0; p.vx *= 0.3; }
+            cx.globalAlpha = Math.min(1, p.life * 2);
+            cx.fillStyle = p.c; cx.beginPath(); cx.arc(p.x, p.y, p.s, 0, TAU); cx.fill();
           } else if (p.k === 'debris') {
             p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
             if (floor != null && p.y > floor && p.vy > 0) { p.y = floor; p.vy *= -0.35; p.vx *= 0.6; p.vr *= 0.5; }
@@ -126,7 +132,7 @@
         const cols = o.colors || ['#fff8e1', '#ffe082', '#ffb300', '#ff6f00'];
         for (let i = 0, m = room(n); i < m; i++) {
           const a = o.dir != null ? o.dir + rnd(-(o.spread || 0.9), o.spread || 0.9) : rnd(0, TAU), sp = rnd(o.min || 2, o.max || 10);
-          add({ k: 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: o.g == null ? 0.18 : o.g, life: 1, decay: rnd(0.018, 0.045), s: rnd(1, o.big ? 3.4 : 2.2), len: rnd(1.6, 3), c: cols[i % cols.length], delay: o.delay || 0 });
+          add({ k: o.flat ? 'drop' : 'spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: o.g == null ? 0.18 : o.g, life: 1, decay: rnd(0.018, 0.045), s: rnd(1, o.big ? 3.4 : 2.2), len: rnd(1.6, 3), c: cols[i % cols.length], delay: o.delay || 0 });
         }
         loop();
       },
