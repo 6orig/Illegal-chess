@@ -9,6 +9,29 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## 🌪️ New in 2.8 — MAXIMUM CHAOS
+
+- **Bigger explosions everywhere**: every blast is about 45% larger, with a white flash and screen shake.
+- **Nuke flashbang**: a long full-screen white-out plus a heavy 2-second shake.
+- **Heart attacks ❤️‍🩹**: every non-king piece exactly 2 squares from the nuke has a **40% chance** to die of a heart attack (heartbeat, ECG flatline, falls over). This hits both sides.
+- **Chaos drawer** (new *Chaos* button under the board) with 11 new powers:
+
+| Power | Cooldown | What it does |
+| --- | --- | --- |
+| ⚡ Lightning | 5 | Strikes an enemy and chains to up to 3 more nearby |
+| ✈️ Airstrike | 8 | Bombs an entire rank: 60% per piece, friend or foe |
+| ☄️ Meteors | 6 | 7 random meteor impacts |
+| 🌋 Earthquake | 6 | Pieces fall into cracks or get shoved around |
+| 🕳️ Black Hole | 9 | Swallows the area and pulls survivors in |
+| 🌪️ Tornado | 6 | Spins the 3×3 ring and flings the centre piece |
+| 🧠 Mind Control | 9 | An enemy piece switches sides |
+| 🧬 Clone | 5 | Duplicates one of your pieces |
+| 💀 Necromancy | 7 | Raises your 2 best fallen pieces |
+| 💥 Kamikaze | 5 | Your piece blows itself up and takes its neighbours with it |
+| 🎰 Roulette | 4 | A random power, but 25% of the time it backfires |
+
+Kings are immune to everything except Final Strike. Bots use the chaos powers too.
+
 ## ☢️ New in 2.7
 
 - **Powers bar under the board** (Illegal chess vs a bot or Pass & Play). Each power uses your turn and has a cooldown counted in your own turns. Kings are immune to everything except the Final Strike.

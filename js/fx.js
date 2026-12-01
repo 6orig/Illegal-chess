@@ -169,14 +169,16 @@
       /** A full explosion: flash, fireball, sparks, debris, shockwave, then rolling smoke. */
       explosion(x, y, scale, o) {
         o = o || {};
-        const s = scale || 1;
-        api.glow(x, y, 30 * s, { grow: 9 * s, decay: 0.07 });
-        api.fire(x, y, Math.round(16 * s), { scale: s });
-        api.sparks(x, y, Math.round(34 * s), { max: 14 * Math.sqrt(s), big: true, colors: o.sparkColors });
-        api.debris(x, y, Math.round(12 * s), { colors: o.debris, max: 9 * Math.sqrt(s) });
-        api.ring(x, y, 90 * s, { w: 5 * Math.sqrt(s), color: 'rgba(255,240,200,.9)', decay: 0.04 });
-        api.ring(x, y, 150 * s, { w: 3, color: 'rgba(255,255,255,.5)', decay: 0.035, delay: 60 });
-        api.smoke(x, y - 4 * s, Math.round(14 * s), { scale: s, delay: 120, stagger: 220, spread: 2.4 });
+        const s = (scale || 1) * 1.45; // 2.8: everything is bigger
+        const n = (v) => Math.round(Math.min(v * Math.sqrt(s), v * 3));
+        api.glow(x, y, 40 * s, { grow: 12 * s, decay: 0.06 });
+        api.fire(x, y, n(24), { scale: s });
+        api.fire(x + 10 * s, y - 6 * s, n(8), { scale: s * 0.7 });
+        api.sparks(x, y, n(46), { max: 16 * Math.sqrt(s), big: true, colors: o.sparkColors });
+        api.debris(x, y, n(16), { colors: o.debris, max: 11 * Math.sqrt(s) });
+        api.ring(x, y, 110 * s, { w: 6 * Math.sqrt(s), color: 'rgba(255,240,200,.95)', decay: 0.035 });
+        api.ring(x, y, 190 * s, { w: 3, color: 'rgba(255,255,255,.55)', decay: 0.03, delay: 60 });
+        api.smoke(x, y - 4 * s, n(20), { scale: s, delay: 120, stagger: 260, spread: 2.8 });
       },
       /** A piece dissolving into dark mist (Death Note). */
       shadow(x, y, size) {

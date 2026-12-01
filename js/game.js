@@ -612,25 +612,63 @@
 
   // ---------------------------------------------------------------------------
   // Board powers (Illegal chess vs a bot / Pass & Play), in the bar under the board. Each one uses
-  // your turn and has a cooldown counted in your own turns. Kings are immune, except to the Final
-  // Strike, which unlocks when your death counter reaches KILL_MAX eliminations.
-  // Cooldowns and kills are worked out from the move list, so takebacks just work.
+  // your turn and has a cooldown counted in your own turns. Kings are immune to all of them except
+  // the Final Strike, which unlocks when your death counter reaches KILL_MAX eliminations.
+  // Every power first builds a *plan* (all random rolls included), the cutscene shows exactly that
+  // plan, then it is committed as one move. Cooldowns and kills come from the move list, so
+  // takebacks just work, and the bot scores plans to pick its chaos.
   // ---------------------------------------------------------------------------
   const KILL_MAX = 10;
   const POWERS = {
-    sniper: { name: 'Sniper', hint: 'Tap an enemy piece to lock on. Unblockable shot.', cd: () => 4 },
-    note: { name: 'Death Note', hint: 'Tap an enemy piece to write its name. Counts as 2 kills.', cd: () => 7 },
-    nuke: { name: 'Nuke', hint: 'Tap a square. Everything within 1 square is vaporised (yours too). Kings survive.', cd: () => Math.max(2, Math.min(20, settings.nukeCd || 8)) },
-    final: { name: 'Final Strike', hint: '', cd: () => 0 },
+    sniper: { name: 'Sniper', aim: 'enemy', cd: 4, hint: 'Tap an enemy piece to lock on. Unblockable shot.' },
+    note: { name: 'Death Note', aim: 'enemy', cd: 7, hint: 'Tap an enemy piece to write its name. Counts as 2 kills.' },
+    nuke: { name: 'Nuke', aim: 'any', cd: 0, hint: 'Tap a square. Radius 1 is vaporised, radius 2 gets a 40% heart attack (both sides). Kings survive.' },
+    lightning: { name: 'Lightning', aim: 'enemy', cd: 5, hint: 'Tap an enemy piece. The bolt chains to up to 3 more enemies nearby.' },
+    airstrike: { name: 'Airstrike', aim: 'any', cd: 8, hint: 'Tap any square: jets carpet-bomb that whole rank. 60% per piece, both sides.' },
+    meteor: { name: 'Meteors', aim: 'none', cd: 6, hint: '' },
+    quake: { name: 'Earthquake', aim: 'none', cd: 6, hint: '' },
+    blackhole: { name: 'Black Hole', aim: 'any', cd: 9, hint: 'Tap a square. Everything within 2 squares gets sucked in (both sides).' },
+    tornado: { name: 'Tornado', aim: 'any', cd: 6, hint: 'Tap a square. The tornado spins its 3×3 around and flings the middle piece.' },
+    mind: { name: 'Mind Control', aim: 'enemy', cd: 9, hint: 'Tap an enemy piece. It joins your side.' },
+    clone: { name: 'Clone', aim: 'own', cd: 5, hint: 'Tap one of your pieces to duplicate it next to itself.' },
+    necro: { name: 'Necromancy', aim: 'none', cd: 7, hint: '' },
+    kamikaze: { name: 'Kamikaze', aim: 'own', cd: 5, hint: 'Tap one of your pieces. It explodes, taking everything within 1 square with it.' },
+    roulette: { name: 'Roulette', aim: 'none', cd: 4, hint: '' },
+    final: { name: 'Final Strike', aim: 'none', cd: 0, hint: '' },
   };
+  const MAIN_POWERS = ['sniper', 'note', 'nuke'];
+  const CHAOS_POWERS = ['lightning', 'airstrike', 'meteor', 'quake', 'blackhole', 'tornado', 'mind', 'clone', 'necro', 'kamikaze', 'roulette'];
+  const pwCd = (k) => (k === 'nuke' ? Math.max(2, Math.min(20, settings.nukeCd || 8)) : POWERS[k].cd);
+  const svgI = (body) => `<svg viewBox="0 0 24 24">${body}</svg>`;
   const PW_ICON = {
-    sniper: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
-    note: '<svg viewBox="0 0 24 24"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3z"/><path d="M5 18a3 3 0 0 1 3-3h11"/><path d="M9 7h6"/></svg>',
-    nuke: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10 9 4.8A8 8 0 0 1 15 4.8z" fill="currentColor"/><path d="m13.7 13 6 0a8 8 0 0 1-3 5.2z" fill="currentColor"/><path d="m10.3 13-6 0a8 8 0 0 0 3 5.2z" fill="currentColor"/></svg>',
-    final: '<svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4.1 3 5.2V18h8v-2.8c1.8-1.1 3-2.8 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1.4" fill="currentColor"/><path d="M10 21h4M10 18v3M14 18v3"/></svg>',
+    sniper: svgI('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>'),
+    note: svgI('<path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3z"/><path d="M5 18a3 3 0 0 1 3-3h11"/><path d="M9 7h6"/>'),
+    nuke: svgI('<circle cx="12" cy="12" r="2"/><path d="M12 10 9 4.8A8 8 0 0 1 15 4.8z" fill="currentColor"/><path d="m13.7 13 6 0a8 8 0 0 1-3 5.2z" fill="currentColor"/><path d="m10.3 13-6 0a8 8 0 0 0 3 5.2z" fill="currentColor"/>'),
+    lightning: svgI('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>'),
+    airstrike: svgI('<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>'),
+    meteor: svgI('<circle cx="15" cy="15" r="5"/><path d="M3 3l7 7M7 2l5 5M2 7l5 5"/>'),
+    quake: svgI('<path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"/>'),
+    blackhole: svgI('<circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M19 6a9 9 0 0 1-4 14M5 18A9 9 0 0 1 9 4"/>'),
+    tornado: svgI('<path d="M3 4h18M5 8h14M7 12h10M9 16h6M11 20h2"/>'),
+    mind: svgI('<path d="M12 4a6 6 0 0 0-6 6c0 2 1 3 2 4v3h8v-3c1-1 2-2 2-4a6 6 0 0 0-6-6z"/><path d="M9 21h6M10 9.5a2 2 0 1 1 4 0c0 1.5-2 1.5-2 3"/>'),
+    clone: svgI('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+    necro: svgI('<path d="M7 21V10a5 5 0 0 1 10 0v11z"/><path d="M12 11v6M9.5 13.5h5"/><path d="M4 21h16"/>'),
+    kamikaze: svgI('<circle cx="11" cy="14" r="7"/><path d="M15 8l2-2M17 6l1-3M18 7l3-1"/>'),
+    roulette: svgI('<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/><circle cx="16" cy="16" r="1.5" fill="currentColor"/><circle cx="16" cy="8" r="1.5" fill="currentColor"/><circle cx="8" cy="16" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>'),
+    final: svgI('<path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4.1 3 5.2V18h8v-2.8c1.8-1.1 3-2.8 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1.4" fill="currentColor"/><path d="M10 21h4M10 18v3M14 18v3"/>'),
+    chaos: svgI('<path d="M12 2l2.4 6.6L21 9l-5 4.4L17.6 21 12 17l-5.6 4L8 13.4 3 9l6.6-.4z"/>'),
   };
-  let powerPick = null;
+  let powerPick = null, chaosOpen = false;
   const powersOn = () => !!G && G.variant !== 'normal' && settings.powers !== false && (G.mode === 'bot' || G.mode === 'local') && !!window.ICPowers;
+  const cheb = (a, b) => Math.max(Math.abs((a % 8) - (b % 8)), Math.abs((a >> 3) - (b >> 3)));
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const shuffleArr = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const around = (sq, r) => { const out = []; for (let x = 0; x < 64; x++) if (x !== sq && cheb(x, sq) <= r) out.push(x); return out; };
+  const hittable = (p) => !!p && p.type !== 'k';
+  const newPieceId = (board) => { const maxId = board.reduce((a, q) => (q && q.id > a ? q.id : a), 0); spawnId = Math.max(spawnId + 1, maxId + 1); return spawnId; };
+  /** Chaos can drop pawns on the first / last rank: they get promoted to queens on the spot. */
+  function fixPawns(board) { for (let x = 0; x < 64; x++) { const p = board[x]; if (p && p.type === 'p' && ((x >> 3) === 0 || (x >> 3) === 7)) board[x] = { ...p, type: 'q' }; } }
+
   function killsOf(color, upto) {
     let k = 0;
     const n = upto == null ? G.moves.length : upto;
@@ -638,17 +676,28 @@
       const m = G.moves[i];
       if (m.captured && m.color === color && m.captured.color !== color) k++;
       if (m.lost && m.color !== color) k++;
-      if (m.removed && m.color === color) { k += m.removed.filter((r) => r.p.color !== color).length; if (m.power === 'note') k++; }
+      if (m.removed) { k += m.removed.filter((r) => r.p.color !== color && (m.color === color)).length; if (m.power === 'note' && m.color === color) k++; }
+      if (m.converted && m.color === color) k += m.converted.filter((c) => c.from !== color).length;
     }
     return k;
   }
-  /** Own turns left before `kind` can be used again. */
+  /** Piece types of `color` that died during the game and have not been raised yet (for Necromancy). */
+  function lostTypes(color) {
+    const out = [];
+    for (const m of G.moves) {
+      if (m.captured && m.captured.color === color) out.push(m.captured.type);
+      if (m.lost && m.lost.color === color) out.push(m.lost.type);
+      if (m.removed) m.removed.forEach((r) => { if (r.p.color === color) out.push(r.p.type); });
+      if (m.added && m.power === 'necro' && m.color === color) m.added.forEach((a) => { const i = out.indexOf(a.p.type); if (i >= 0) out.splice(i, 1); });
+    }
+    return out.filter((t) => t !== 'k');
+  }
   function cdLeft(color, kind) {
     let own = 0;
     for (let i = G.moves.length - 1; i >= 0; i--) {
       const m = G.moves[i];
       if (m.color !== color) continue;
-      if (m.power === kind) return Math.max(0, POWERS[kind].cd() - own);
+      if (m.power === kind) return Math.max(0, pwCd(kind) - own);
       own++;
     }
     return 0;
@@ -658,78 +707,226 @@
     if (kind === 'final') return killsOf(color) >= KILL_MAX;
     return cdLeft(color, kind) === 0;
   }
-  const nukeArea = (sq) => { const out = []; for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) { const r = (sq >> 3) + dr, f = (sq % 8) + df; if (r >= 0 && r < 8 && f >= 0 && f < 8) out.push(r * 8 + f); } return out; };
-  /** Squares a power would remove (empty list = invalid target). */
-  function powerHits(kind, sq, color, board) {
-    board = board || G.board;
-    const p = board[sq];
-    if (kind === 'sniper' || kind === 'note') return p && p.color !== color && p.type !== 'k' ? [sq] : [];
-    if (kind === 'nuke') return nukeArea(sq).filter((x) => board[x] && board[x].type !== 'k');
-    if (kind === 'final') { const k = E.findKing(board, other(color)); return k >= 0 ? [k] : []; }
-    return [];
+  function validTarget(kind, sq, color, board) {
+    const p = board[sq], a = POWERS[kind].aim;
+    if (a === 'enemy') return hittable(p) && p.color !== color;
+    if (a === 'own') return hittable(p) && p.color === color;
+    return true;
+  }
+
+  /** Build the outcome of a power: { board, removed[{sq,p,how}], converted[], added[], fx } or null. */
+  function planPower(kind, sq, color, board0) {
+    const board = board0.slice();
+    const O = other(color);
+    const removed = [], converted = [], added = [], fx = {};
+    const kill = (x, how) => { if (hittable(board[x])) { removed.push({ sq: x, p: board[x], how }); board[x] = null; return true; } return false; };
+    if (POWERS[kind].aim !== 'none' && !validTarget(kind, sq, color, board)) return null;
+    switch (kind) {
+      case 'sniper': case 'note': kill(sq, kind); break;
+      case 'final': { const k = E.findKing(board, O); if (k < 0) return null; sq = k; removed.push({ sq: k, p: board[k], how: 'final' }); board[k] = null; break; }
+      case 'nuke': {
+        fx.vapor = []; fx.hearts = []; fx.spared = [];
+        [sq].concat(around(sq, 1)).forEach((x) => { if (kill(x, 'vapor')) fx.vapor.push(x); });
+        around(sq, 2).filter((x) => cheb(x, sq) === 2 && hittable(board[x])).forEach((x) => { if (Math.random() < 0.4) { kill(x, 'heart'); fx.hearts.push(x); } else fx.spared.push(x); });
+        if (!removed.length && !fx.spared.length) return null;
+        break;
+      }
+      case 'lightning': {
+        const chain = [sq]; kill(sq, 'bolt');
+        let cur = sq;
+        for (let i = 0; i < 3 && Math.random() < 0.8; i++) {
+          const next = around(cur, 2).filter((x) => hittable(board[x]) && board[x].color === O);
+          if (!next.length) break;
+          cur = pick(next); chain.push(cur); kill(cur, 'bolt');
+        }
+        fx.chain = chain;
+        break;
+      }
+      case 'airstrike': {
+        const r = sq >> 3; fx.rank = r; fx.bombs = [];
+        for (let f = 0; f < 8; f++) { const x = r * 8 + f; if (hittable(board[x])) { const hit = Math.random() < 0.6; fx.bombs.push({ sq: x, hit }); if (hit) kill(x, 'bomb'); } else if (Math.random() < 0.4) fx.bombs.push({ sq: x, hit: false }); }
+        if (!removed.length && !fx.bombs.some((b) => board0[b.sq])) return null;
+        break;
+      }
+      case 'meteor': {
+        const occ = []; board.forEach((p, x) => { if (hittable(p)) occ.push(x); });
+        const hits = new Set();
+        for (let i = 0; i < 7; i++) hits.add(Math.random() < 0.6 && occ.length ? pick(occ) : Math.floor(Math.random() * 64));
+        fx.hits = [...hits];
+        fx.hits.forEach((x) => kill(x, 'meteor'));
+        sq = fx.hits[0];
+        break;
+      }
+      case 'quake': {
+        fx.cracks = []; fx.moves = [];
+        const sqs = []; board.forEach((p, x) => { if (hittable(p)) sqs.push(x); });
+        shuffleArr(sqs).forEach((x) => {
+          if (!hittable(board[x])) return;
+          const r = Math.random();
+          if (r < 0.12) { kill(x, 'crack'); fx.cracks.push(x); }
+          else if (r < 0.5) { const to = around(x, 1).filter((y) => !board[y]); if (to.length) { const y = pick(to); board[y] = board[x]; board[x] = null; fx.moves.push([x, y]); } }
+        });
+        sq = 27;
+        break;
+      }
+      case 'blackhole': {
+        fx.center = sq; fx.eaten = []; fx.pulled = [];
+        if (kill(sq, 'void')) fx.eaten.push(sq);
+        around(sq, 1).forEach((x) => { if (hittable(board[x]) && Math.random() < 0.7) { kill(x, 'void'); fx.eaten.push(x); } });
+        around(sq, 2).filter((x) => cheb(x, sq) === 2).forEach((x) => {
+          if (!hittable(board[x])) return;
+          if (Math.random() < 0.4) { kill(x, 'void'); fx.eaten.push(x); return; }
+          const y = ((x >> 3) + Math.sign((sq >> 3) - (x >> 3))) * 8 + (x % 8) + Math.sign((sq % 8) - (x % 8));
+          if (!board[y]) { board[y] = board[x]; board[x] = null; fx.pulled.push([x, y]); }
+        });
+        if (!fx.eaten.length && !fx.pulled.length) return null;
+        break;
+      }
+      case 'tornado': {
+        fx.center = sq; fx.moves = []; fx.flung = null;
+        const ring = [[-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [1, 0], [1, -1], [0, -1]]
+          .map(([dr, df]) => [(sq >> 3) + dr, (sq % 8) + df]).filter(([r, f]) => r >= 0 && r < 8 && f >= 0 && f < 8).map(([r, f]) => r * 8 + f)
+          .filter((x) => !(board[x] && board[x].type === 'k'));
+        const k = 1 + Math.floor(Math.random() * 3);
+        const vals = ring.map((x) => board[x]);
+        if (!vals.some(Boolean) && !hittable(board[sq])) return null;
+        ring.forEach((x, i) => { board[x] = vals[(i - k + ring.length) % ring.length]; });
+        ring.forEach((x, i) => { const from = ring[(i - k + ring.length) % ring.length]; if (vals[(i - k + ring.length) % ring.length]) fx.moves.push([from, x]); });
+        if (hittable(board[sq])) {
+          if (Math.random() < 0.3) { kill(sq, 'flung'); fx.flung = { from: sq, to: null }; }
+          else { const empty = []; board.forEach((p, x) => { if (!p) empty.push(x); }); const to = pick(empty); board[to] = board[sq]; board[sq] = null; fx.flung = { from: sq, to }; }
+        }
+        break;
+      }
+      case 'mind': { const p = board[sq]; converted.push({ sq, p, from: p.color }); board[sq] = { ...p, color }; break; }
+      case 'clone': {
+        const to = around(sq, 1).filter((x) => !board[x]);
+        if (!to.length) return null;
+        const y = pick(to); const p = { id: newPieceId(board), color, type: board[sq].type };
+        board[y] = p; added.push({ sq: y, p }); fx.from = sq;
+        break;
+      }
+      case 'necro': {
+        const types = lostTypes(color).sort((a, b) => (VALUES[b] || 3) - (VALUES[a] || 3)).slice(0, 2);
+        const ranks = color === 'w' ? [0, 1] : [7, 6];
+        const spots = []; for (let x = 0; x < 64; x++) if (!board[x] && ranks.includes(x >> 3)) spots.push(x);
+        if (!types.length || !spots.length) return null;
+        shuffleArr(spots);
+        types.forEach((t, i) => { if (!spots[i]) return; let s2 = spots[i]; if (t === 'p' && ((s2 >> 3) === 0 || (s2 >> 3) === 7)) { const alt = spots.slice(types.length).find((y) => (y >> 3) !== 0 && (y >> 3) !== 7); if (!alt) return; s2 = alt; } const p = { id: newPieceId(board), color, type: t }; board[s2] = p; added.push({ sq: s2, p }); });
+        if (!added.length) return null;
+        sq = added[0].sq;
+        break;
+      }
+      case 'kamikaze': { fx.center = sq; kill(sq, 'self'); around(sq, 1).forEach((x) => kill(x, 'blast')); break; }
+      case 'roulette': {
+        const kinds = ['sniper', 'note', 'nuke', 'lightning', 'airstrike', 'meteor', 'quake', 'blackhole', 'tornado', 'mind', 'clone', 'kamikaze', 'necro'];
+        for (let tries = 0; tries < 30; tries++) {
+          const k = pick(kinds), backfire = Math.random() < 0.25;
+          const as = backfire ? O : color;
+          const targets = []; for (let x = 0; x < 64; x++) if (validTarget(k, x, as, board0)) targets.push(x);
+          if (POWERS[k].aim !== 'none' && !targets.length) continue;
+          const inner = planPower(k, POWERS[k].aim === 'none' ? 0 : pick(targets), as, board0);
+          if (!inner) continue;
+          inner.fx.roulette = { kind: k, backfire, name: POWERS[k].name };
+          inner.inner = k;
+          return inner;
+        }
+        return null;
+      }
+      default: return null;
+    }
+    fixPawns(board);
+    return { kind, sq, board, removed, converted, added, fx };
+  }
+  /** Material swing of a plan from `color`'s point of view (used for reviews and by the bot). */
+  function planValue(plan, color) {
+    const v = (t) => VALUES[t] || 3;
+    let s = 0;
+    plan.removed.forEach((r) => { s += (r.p.color === color ? -1 : 1) * v(r.p.type); });
+    plan.converted.forEach((c) => { s += (c.from === color ? -2 : 2) * v(c.p.type); });
+    plan.added.forEach((a) => { s += (a.p.color === color ? 1 : -1) * v(a.p.type); });
+    return s;
   }
   function powerTap(sq) {
     const kind = powerPick, color = G.turn;
     if (!powerReady(color, kind)) { powerPick = null; renderPowers(); return; }
-    const hits = powerHits(kind, sq, color);
-    if (!hits.length) {
-      const p = G.board[sq];
-      snackbar(kind === 'nuke' ? 'Nothing to vaporise there (kings survive nukes).' : p && p.type === 'k' ? 'Kings are immune. Only the Final Strike can touch them.' : 'Pick an enemy piece.');
+    const p = G.board[sq];
+    if (!validTarget(kind, sq, color, G.board)) {
+      snackbar(p && p.type === 'k' ? 'Kings are immune. Only the Final Strike can touch them.' : POWERS[kind].aim === 'own' ? 'Pick one of your own pieces.' : 'Pick an enemy piece.');
       if (p) refuse(sq, sq, pieceEls.get(p.id));
       return;
     }
-    runPower(kind, sq);
+    if (!runPower(kind, sq)) snackbar(kind === 'clone' ? 'No empty square next to it to clone into.' : 'Nothing would happen there. Pick another square.');
   }
-  function runPower(kind, sq) {
+  function runPower(kind, sq, plan) {
     const color = G.turn, game = G;
-    if (!powerReady(color, kind)) return;
-    const hits = powerHits(kind, sq, color);
-    if (!hits.length) return;
-    if (kind === 'final') sq = hits[0];
-    powerPick = null;
+    if (!powerReady(color, kind)) return false;
+    plan = plan || planPower(kind, sq, color, G.board);
+    if (!plan) return false;
+    powerPick = null; chaosOpen = false;
     selected = null; marks.clear(); arrows = [];
     G.powering = true;
     $('#snackbar').classList.remove('show');
     renderPowers(); updateSquares(); renderArrows();
     if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
     haptic('confirm');
-    const ctx = powerCtx(hits, sq, color);
-    ICPowers.play(kind, ctx).then(() => {
+    const show = plan.inner ? 'roulette' : kind;
+    ICPowers.play(show, powerCtx(plan, color)).then(() => {
       if (G !== game) return;
       G.powering = false;
       lastTick = performance.now();
       if (G.status !== 'playing') return;
-      commitPower(kind, sq, color, hits);
+      commitPlan(kind, plan, color);
     });
+    return true;
   }
-  function powerCtx(hits, sq, color) {
+  function powerCtx(plan, color) {
     const br = () => boardEl.getBoundingClientRect();
+    const info = (x, p) => ({ sq: x, el: p && pieceEls.get(p.id), type: p && p.type, color: p && p.color, colorName: p && COLOR_NAME[p.color], name: p ? cap1(NAMES[p.type] || 'piece') : '' });
+    const els = {}; G.board.forEach((p, x) => { if (p) els[x] = info(x, p); });
     return {
-      board: boardEl, center: sq, coord: sqName(sq), attacker: color, lowb: lowBudget() || !motionOn(),
+      board: boardEl, center: plan.sq, coord: sqName(plan.sq), attacker: color, lowb: lowBudget() || !motionOn(), fx: plan.fx, kind: plan.inner || plan.kind,
       who: G.mode === 'bot' ? (color === G.human ? 'You' : (G.bot && G.bot.name) || 'The bot') : COLOR_NAME[color],
-      targets: hits.map((x) => { const p = G.board[x]; return { sq: x, el: pieceEls.get(p.id), type: p.type, color: p.color, colorName: COLOR_NAME[p.color], name: cap1(NAMES[p.type] || 'piece') }; }),
+      targets: plan.removed.map((r) => info(r.sq, r.p)), removed: plan.removed.map((r) => ({ ...info(r.sq, r.p), how: r.how })),
+      converted: plan.converted.map((c) => info(c.sq, c.p)), added: plan.added.map((a) => ({ sq: a.sq, type: a.p.type, color: a.p.color })),
+      piece: els, sqName,
       square: (x) => { const r = br(), c = squareCenter(x); return { x: r.left + c.x, y: r.top + c.y, s: c.s }; },
       soundOn: () => settings.sound !== false, haptic,
     };
   }
   const cap1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
-  function commitPower(kind, sq, color, hits) {
-    const board = G.board.slice();
-    const removed = hits.map((x) => ({ sq: x, p: board[x] }));
-    hits.forEach((x) => { board[x] = null; });
-    const enemy = removed.filter((r) => r.p.color !== color), own = removed.length - enemy.length;
-    const val = enemy.reduce((a, r) => a + (VALUES[r.p.type] || 3), 0) - removed.filter((r) => r.p.color === color).reduce((a, r) => a + (VALUES[r.p.type] || 3), 0);
-    const ico = { sniper: '⌖', note: '✎', nuke: '☢', final: '☠', wipe: '✸' }[kind];
-    const m = {
-      from: sq, to: sq, color, type: removed[0] ? removed[0].p.type : 'p', captured: null, removed, power: kind, promo: null, illegal: true,
-      kingCapture: kind === 'final' || kind === 'wipe', rules: rules(), friendly: false, castle: null, check: false,
-      review: {
-        cls: kind === 'final' || kind === 'wipe' ? 'brilliant' : val >= 5 ? 'great' : val >= 1 ? 'good' : val === 0 ? 'ok' : 'miss',
-        text: kind === 'sniper' ? `Sniped the ${NAMES[removed[0].p.type]}.` : kind === 'note' ? `Wrote the ${NAMES[removed[0].p.type]} into the Death Note.` : kind === 'nuke' ? `Nuked ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'}${own ? ` (and ${own} of your own)` : ''}.` : kind === 'final' ? 'Maximum carnage: the Final Strike.' : 'Board wipe!',
-        best: null,
-      },
+  function commitPlan(kind, plan, color) {
+    const board = plan.board, sq = plan.sq;
+    const enemy = plan.removed.filter((r) => r.p.color !== color), own = plan.removed.length - enemy.length;
+    const val = planValue(plan, color);
+    const ik = plan.inner || kind;
+    const ico = { sniper: '⌖', note: '✎', nuke: '☢', final: '☠', wipe: '✸', lightning: 'ϟ', airstrike: '✈', meteor: '☄', quake: '≋', blackhole: '◉', tornado: '꩜', mind: '◎', clone: '⧉', necro: '✝', kamikaze: '✹', roulette: '⚄' }[kind] || '★';
+    const hearts = (plan.fx.hearts || []).length;
+    const txt = {
+      sniper: () => `Sniped the ${NAMES[plan.removed[0].p.type]}.`,
+      note: () => `Wrote the ${NAMES[plan.removed[0].p.type]} into the Death Note.`,
+      nuke: () => `Nuked ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'}${own ? ` (and ${own} of your own)` : ''}${hearts ? `, ${hearts} by heart attack` : ''}.`,
+      final: () => 'Maximum carnage: the Final Strike.', wipe: () => 'Board wipe!',
+      lightning: () => `Lightning chained through ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
+      airstrike: () => `Airstrike on rank ${(plan.fx.rank || 0) + 1}: ${enemy.length} enemy, ${own} own.`,
+      meteor: () => `Meteor shower: ${enemy.length} enemy, ${own} own.`,
+      quake: () => `Earthquake! ${plan.removed.length} fell into cracks.`,
+      blackhole: () => `The black hole ate ${plan.removed.length} piece${plan.removed.length === 1 ? '' : 's'}.`,
+      tornado: () => 'A tornado rearranged everything.',
+      mind: () => `Mind-controlled the ${NAMES[plan.converted[0].p.type]}.`,
+      clone: () => `Cloned a ${NAMES[plan.added[0].p.type]}.`,
+      necro: () => `Raised ${plan.added.map((a) => NAMES[a.p.type]).join(' and ')} from the dead.`,
+      kamikaze: () => `Kamikaze took ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'} along.`,
     };
-    m.san = { fig: null, text: ico + (kind === 'final' || kind === 'wipe' ? '' : sqName(sq)) + (m.kingCapture ? '#' : '') };
+    let text = (txt[ik] || (() => 'Chaos!'))();
+    if (plan.inner) text = `Roulette: ${POWERS[ik].name}${plan.fx.roulette.backfire ? ' (BACKFIRE!)' : ''}. ` + text;
+    const m = {
+      from: sq, to: sq, color, type: (plan.removed[0] && plan.removed[0].p.type) || (plan.added[0] && plan.added[0].p.type) || (plan.converted[0] && plan.converted[0].p.type) || 'p',
+      captured: null, removed: plan.removed, converted: plan.converted, added: plan.added, power: kind, promo: null, illegal: true,
+      kingCapture: kind === 'final' || kind === 'wipe', rules: rules(), friendly: false, castle: null, check: false,
+      review: { cls: kind === 'final' || kind === 'wipe' ? 'brilliant' : val >= 6 ? 'great' : val >= 1 ? 'good' : val === 0 ? 'ok' : val > -4 ? 'miss' : 'blunder', text, best: null },
+    };
+    m.san = { fig: null, text: ico + (kind === 'final' || kind === 'wipe' || POWERS[kind] && POWERS[kind].aim === 'none' ? '' : sqName(sq)) + (m.kingCapture ? '#' : '') };
     G.board = board;
     G.moves.push(m);
     G.positions.push(board);
@@ -744,71 +941,70 @@
     renderAll(true);
     renderPowers();
     if (E.findKing(board, G.turn) < 0) { endGame(color, 'by king capture'); return; }
+    if (E.findKing(board, color) < 0) { endGame(G.turn, 'by royal self-destruction'); return; }
     if ((G.mode !== 'local' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) { endGame(null, 'by stalemate'); return; }
     maybeBotMove();
   }
   /** 1% of clashes: everything on the board is destroyed and the clash winner wins the game. */
   function boardWipe(color) {
     const game = G;
-    const hits = []; G.board.forEach((p, x) => { if (p) hits.push(x); });
+    const removed = []; G.board.forEach((p, x) => { if (p) removed.push({ sq: x, p, how: 'wipe' }); });
+    const plan = { kind: 'wipe', sq: removed.length ? removed[0].sq : 0, board: Array(64).fill(null), removed, converted: [], added: [], fx: {} };
     G.powering = true;
     G.turn = color;
-    const ctx = powerCtx(hits, hits[0] || 0, color);
-    (window.ICPowers ? ICPowers.play('wipe', ctx) : Promise.resolve()).then(() => {
+    (window.ICPowers ? ICPowers.play('wipe', powerCtx(plan, color)) : Promise.resolve()).then(() => {
       if (G !== game) return;
       G.powering = false;
       if (G.status !== 'playing') return;
-      commitPower('wipe', hits[0] || 0, color, hits);
+      commitPlan('wipe', plan, color);
     });
   }
   function botPowerPlan(color) {
     if (!powersOn()) return null;
-    if (powerReady(color, 'final')) return { kind: 'final', sq: 0 };
-    const O = other(color), board = G.board, lvl = G.level || 5;
-    const eager = ({ chaos: 0.5, assassin: 0.55, queenbee: 0.35, fiona: 0.3, pawnzilla: 0.3 }[G.bot && G.bot.id] || 0.35) + lvl * 0.03;
+    if (powerReady(color, 'final')) { const p = planPower('final', 0, color, G.board); if (p) return { kind: 'final', sq: p.sq, plan: p }; }
+    const lvl = G.level || 5;
+    const eager = ({ chaos: 0.6, assassin: 0.55, queenbee: 0.4, fiona: 0.35, pawnzilla: 0.35 }[G.bot && G.bot.id] || 0.4) + lvl * 0.03;
     if (Math.random() > eager) return null;
-    const opts = [];
-    if (powerReady(color, 'nuke')) {
-      let best = null, bs = 0;
-      for (let x = 0; x < 64; x++) {
-        const hits = powerHits('nuke', x, color, board);
-        let sc = 0; hits.forEach((h) => { sc += (board[h].color === O ? 1 : -1.3) * (VALUES[board[h].type] || 3); });
-        if (sc > bs) { bs = sc; best = x; }
-      }
-      if (best != null && bs >= 7) opts.push({ kind: 'nuke', sq: best, sc: bs });
+    let best = null;
+    const consider = (kind, sq) => { const p = planPower(kind, sq, color, G.board); if (!p) return; const sc = planValue(p, color) + Math.random() * 1.5; if (!best || sc > best.sc) best = { kind, sq, plan: p, sc }; };
+    MAIN_POWERS.concat(CHAOS_POWERS).forEach((k) => {
+      if (!powerReady(color, k)) return;
+      if (POWERS[k].aim === 'none') { consider(k, 0); return; }
+      for (let x = 0; x < 64; x++) if (validTarget(k, x, color, G.board)) consider(k, x);
+    });
+    const need = G.bot && G.bot.id === 'chaos' ? 2 : 4;
+    return best && best.sc >= need ? best : null;
+  }
+  function pwButton(k, col, mine) {
+    if (k === 'final') {
+      const kills = killsOf(col), rdy = kills >= KILL_MAX;
+      return `<button class="pw-btn rip${rdy ? ' ready' : ''}${mine ? '' : ' wait'}" data-p="final" style="--k:${Math.min(1, kills / KILL_MAX).toFixed(2)}" title="Death counter: ${kills}/${KILL_MAX} eliminations. At ${KILL_MAX}: Final Strike, which ends the game.">${PW_ICON.final}<span>${rdy ? 'FINAL' : kills + '/' + KILL_MAX}</span><i class="pw-meter"></i></button>`;
     }
-    const top = []; board.forEach((p, x) => { if (p && p.color === O && p.type !== 'k') top.push([x, VALUES[p.type] || 3]); });
-    top.sort((a, b) => b[1] - a[1]);
-    if (top.length) {
-      if (powerReady(color, 'note') && top[0][1] >= 5) opts.push({ kind: 'note', sq: top[0][0], sc: top[0][1] + 1 });
-      if (powerReady(color, 'sniper') && top[0][1] >= 3) opts.push({ kind: 'sniper', sq: top[0][0], sc: top[0][1] });
+    if (k === 'chaos') {
+      const n = CHAOS_POWERS.filter((c) => cdLeft(col, c) === 0).length;
+      return `<button class="pw-btn rip${chaosOpen ? ' on' : ''}" data-p="chaos" title="More chaos: ${CHAOS_POWERS.length} extra powers">${PW_ICON.chaos}<span>Chaos</span><b class="pw-n">${n}</b></button>`;
     }
-    opts.sort((a, b) => b.sc - a.sc);
-    return opts[0] || null;
+    const left = cdLeft(col, k), cd = pwCd(k);
+    return `<button class="pw-btn rip${left ? ' cool' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="${k}" style="--cd:${(left / cd).toFixed(2)}" title="${POWERS[k].name} · cooldown ${cd} turns">${PW_ICON[k]}<span data-cd="${left}">${POWERS[k].name}</span><i class="pw-cd"></i></button>`;
   }
   function renderPowers() {
-    const bar = $('#powerBar');
+    const bar = $('#powerBar'), more = $('#powerMore');
     if (!bar) return;
     const show = powersOn() && G.status === 'playing' && G.mode !== 'puzzle';
     bar.hidden = !show;
+    if (more) more.hidden = !show || !chaosOpen;
     boardEl.classList.toggle('powering', !!powerPick);
-    ['sniper', 'note', 'nuke'].forEach((k) => boardEl.classList.toggle('pw-aim-' + k, powerPick === k));
-    if (!show) { powerPick = null; return; }
+    Object.keys(POWERS).forEach((k) => boardEl.classList.toggle('pw-aim-' + k, powerPick === k));
+    if (!show) { powerPick = null; chaosOpen = false; return; }
     const col = G.mode === 'bot' ? G.human : G.turn;
     const mine = G.mode !== 'bot' || G.turn === G.human;
-    const kills = killsOf(col);
-    bar.innerHTML = ['sniper', 'note', 'nuke', 'final'].map((k) => {
-      if (k === 'final') {
-        const rdy = kills >= KILL_MAX;
-        return `<button class="pw-btn rip${rdy ? ' ready' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="final" style="--k:${Math.min(1, kills / KILL_MAX).toFixed(2)}" title="Death counter: ${kills}/${KILL_MAX} eliminations. At ${KILL_MAX}: Final Strike, which ends the game.">${PW_ICON.final}<span>${rdy ? 'FINAL' : kills + '/' + KILL_MAX}</span><i class="pw-meter"></i></button>`;
-      }
-      const left = cdLeft(col, k), cd = POWERS[k].cd();
-      return `<button class="pw-btn rip${left ? ' cool' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="${k}" style="--cd:${(left / cd).toFixed(2)}" title="${POWERS[k].name} · cooldown ${cd} turns">${PW_ICON[k]}<span data-cd="${left}">${POWERS[k].name}</span><i class="pw-cd"></i></button>`;
-    }).join('');
+    bar.innerHTML = MAIN_POWERS.concat(['chaos', 'final']).map((k) => pwButton(k, col, mine)).join('');
+    if (more && chaosOpen) more.innerHTML = CHAOS_POWERS.map((k) => pwButton(k, col, mine)).join('');
   }
-  if ($('#powerBar')) $('#powerBar').addEventListener('click', (e) => {
+  function onPowerClick(e) {
     const b = e.target.closest('.pw-btn'); if (!b || !G) return;
     const k = b.dataset.p, color = G.turn;
+    if (k === 'chaos') { chaosOpen = !chaosOpen; haptic('tick'); renderPowers(); return; }
     if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn.'); return; }
     if (G.status !== 'playing' || G.powering || G.clashing) return;
     if (k === 'final') {
@@ -818,12 +1014,18 @@
     }
     const left = cdLeft(color, k);
     if (left) { snackbar(`${POWERS[k].name} is recharging: ${left} more turn${left === 1 ? '' : 's'}.`); haptic('error'); return; }
+    if (POWERS[k].aim === 'none') {
+      if (!runPower(k, 0)) snackbar(k === 'necro' ? 'Nobody to raise: none of your pieces have died yet.' : 'Nothing would happen right now.');
+      return;
+    }
     powerPick = powerPick === k ? null : k;
     spawnPick = null; selected = null;
     haptic('tick');
     renderPowers(); renderSpawn(); updateSquares();
     if (powerPick) snackbar(POWERS[k].hint + ' Uses your turn.');
-  });
+  }
+  if ($('#powerBar')) $('#powerBar').addEventListener('click', onPowerClick);
+  if ($('#powerMore')) $('#powerMore').addEventListener('click', onPowerClick);
 
   // ---------------------------------------------------------------------------
   // Spawning (Illegal Chess): instead of moving, drop a new piece on any empty square.
@@ -1063,7 +1265,7 @@
       // Taking the king always wins; otherwise the bot may prefer to spawn a piece.
       const takesKing = m && G.board[m.to] && G.board[m.to].type === 'k' && G.board[m.to].color !== G.botColor;
       const pw = !takesKing ? botPowerPlan(G.botColor) : null;
-      if (pw) { runPower(pw.kind, pw.sq); return; }
+      if (pw && runPower(pw.kind, pw.sq, pw.plan)) return;
       const sp = !takesKing ? botSpawnPlan(G.botColor) : null;
       if (sp) { makeSpawn(sp.type, sp.to); return; }
       if (m) makeMove(m.from, m.to, m.promo);
@@ -1557,6 +1759,7 @@
       if (m.captured && m.color === color && m.captured.color !== color) list.push(m.captured.type);
       if (m.lost && m.color !== color) list.push(m.lost.type); // won a clash as the defender
       if (m.removed && m.color === color) m.removed.forEach((r) => { if (r.p.color !== color) list.push(r.p.type); });
+      if (m.converted && m.color === color) m.converted.forEach((c) => { if (c.from !== color) list.push(c.p.type); });
     }
     return list;
   }
@@ -4064,6 +4267,7 @@
   const api = {
     get state() { return G; },
     power: (kind, sq) => runPower(kind, sq),
+    _plan: (kind, sq, color) => planPower(kind, sq, color || G.turn, G.board),
     _odds: (c, w) => { if (c != null) CLASH_ODDS = c; if (w != null) WIPE_ODDS = w; },
     move: (from, to, promo) => makeMove(from, to, promo || null),
     start: startGame,
