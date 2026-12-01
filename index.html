@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="css/custom.css" />
   <link rel="stylesheet" href="css/clash.css" />
   <link rel="stylesheet" href="css/clean.css" />
+  <link rel="stylesheet" href="css/powers.css" />
   <link rel="stylesheet" href="css/lowb.css" />
   <script src="js/m3color.js"></script>
   <script src="js/theme.js"></script>
@@ -85,6 +86,7 @@
           <button class="spawn-toggle rip" id="spawnBtn" aria-pressed="false" title="Spawn a piece (costs your turn)"><svg class="ic"><use href="#i-sparkle"/></svg><span>Spawn</span></button>
           <div class="spawn-pal" id="spawnPal"></div>
         </div>
+        <div class="power-bar" id="powerBar" hidden></div>
         <div class="player-bar" id="barBottom">
           <div class="talk" data-talk hidden></div>
           <div class="avatar" data-avatar></div>
@@ -216,7 +218,9 @@
           <label class="list-item tb-voice"><svg class="ic lead"><use href="#i-voice"/></svg><span class="li-text"><b>Voices</b><small>Bots say it out loud, each with its own voice.</small></span><input type="checkbox" class="switch" id="optVoice" /></label>
         </div>
           <div class="list">
-            <label class="list-item clash-opt"><svg class="ic lead"><use href="#i-bolt"/></svg><span class="li-text"><b>Clash mode</b><small>30% of captures next to you turn into a tap fight. Fill the power meter for Meteor Storm; low health unlocks 4 ultimates.</small></span><input type="checkbox" class="switch" id="optClash" /></label>
+            <label class="list-item clash-opt"><svg class="ic lead"><use href="#i-bolt"/></svg><span class="li-text"><b>Clash mode</b><small>10% of captures next to you turn into a tap fight (1 in 100 wipes the whole board). Fill the power meter for Meteor Storm; low health unlocks 4 ultimates.</small></span><input type="checkbox" class="switch" id="optClash" /></label>
+            <label class="list-item"><svg class="ic lead"><use href="#i-fire"/></svg><span class="li-text"><b>Powers</b><small>Sniper, Death Note, Nuke and a death counter with a game-ending Final Strike, in the bar under the board.</small></span><input type="checkbox" class="switch" id="optPowers" /></label>
+            <div class="list-item nuke-row" id="nukeRow"><svg class="ic lead"><use href="#i-timer"/></svg><span class="li-text"><b>Nuke cooldown</b><small>Your own turns between nukes.</small></span><input type="range" id="optNukeCd" min="2" max="20" step="1" aria-label="Nuke cooldown" /><output id="nukeCdOut"></output></div>
             <label class="list-item"><svg class="ic lead"><use href="#i-swords"/></svg><span class="li-text"><b>Kill your own pieces</b><small>Friendly fire. Capture your own team to open lines.</small></span><input type="checkbox" class="switch" id="optFriendly" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-knight"/></svg><span class="li-text"><b>Knights can jump</b><small>Off: knights are blocked like every other piece.</small></span><input type="checkbox" class="switch" id="optKnights" /></label>
             <label class="list-item"><svg class="ic lead"><use href="#i-sparkle"/></svg><span class="li-text"><b>Spawn pieces</b><small>Instead of moving, drop any piece on any empty square. Bots do it too.</small></span><input type="checkbox" class="switch" id="optSpawn" /></label>
@@ -492,7 +496,7 @@
       <div class="cr-hero">
         <svg class="logo-mark cr-logo" viewBox="0 0 48 48" aria-hidden="true"><use href="#logoMarkSym"/></svg>
         <div class="cr-name">ill<b>Chess</b></div>
-        <div class="cr-ver">Version <span id="appVersion">2.6</span></div>
+        <div class="cr-ver">Version <span id="appVersion">2.7</span></div>
       </div>
       <div class="set-group"><div class="set-title">Your stats</div><div class="cr-stats" id="crStats"></div></div>
       <div class="set-group"><div class="set-title">Trophies <span class="dim" id="trophyCount"></span></div><div class="trophies" id="trophyList"></div></div>
@@ -564,7 +568,9 @@
   <script src="js/normal.js"></script>
   <script src="js/lessons.js"></script>
   <script src="js/games.js"></script>
+  <script src="js/fx.js"></script>
   <script src="js/clash.js"></script>
+  <script src="js/powers.js"></script>
   <script src="js/game.js"></script>
   <script src="js/liquid.js"></script>
 </body>

@@ -70,7 +70,7 @@
   const DEFAULTS = {
     v: SETTINGS_VERSION, mode: 'bot', bot: 'chaos', level: 3, color: 'w', time: 600,
     turns: true, friendly: true, knights: false, hints: true, sound: true, coach: true, set: 'fresca',
-    variant: 'illegal', spawn: true, clash: true, b3d: false, nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
+    variant: 'illegal', spawn: true, clash: true, powers: true, nukeCd: 8, b3d: false, nbot: 'stockfish', nlevel: 5, trash: true, trashLevel: 'middle', voice: true, haptics: true, name: '', pack: 'synth',
   };
   let settings = { ...DEFAULTS };
   try {
@@ -548,14 +548,14 @@
   // Clash mode (Illegal Chess): capturing an enemy right next to you starts a tap fight
   // (js/clash.js). Win it and the capture happens; lose it and the defender takes your piece.
   // ---------------------------------------------------------------------------
-  let clashPass = false;
+  let clashPass = false, CLASH_ODDS = 0.1, WIPE_ODDS = 0.01;
   function clashOk(from, to) {
     if (!settings.clash || !window.ICClash || G.variant === 'normal' || applyingRemote) return false;
     if ((G.mode !== 'bot' && G.mode !== 'local') || G.status !== 'playing' || G.clashing) return false;
     const p = G.board[from], t = G.board[to];
     if (!p || !t || t.color === p.color) return false;
     if (Math.max(Math.abs((from % 8) - (to % 8)), Math.abs((from >> 3) - (to >> 3))) !== 1) return false;
-    return Math.random() < 0.3; // a clash only breaks out 30% of the time
+    return Math.random() < CLASH_ODDS; // a clash only breaks out 10% of the time
   }
   function startClash(from, to, promo) {
     const game = G, a = G.board[from], d = G.board[to];
@@ -573,6 +573,8 @@
       G.clashing = false;
       lastTick = performance.now(); // the clock was paused during the fight
       if (G.status !== 'playing') return;
+      // 1 in 100 clashes wipes the whole board: whoever won the clash wins the game.
+      if (Math.random() < WIPE_ODDS) { boardWipe(winner === 'attacker' ? a.color : d.color); return; }
       if (winner === 'attacker') {
         clashPass = true;
         try { makeMove(from, to, promo); } finally { clashPass = false; }
@@ -606,6 +608,222 @@
     if ((G.mode !== 'local' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) { endGame(null, 'by stalemate'); return; }
     maybeBotMove();
   }
+
+
+  // ---------------------------------------------------------------------------
+  // Board powers (Illegal chess vs a bot / Pass & Play), in the bar under the board. Each one uses
+  // your turn and has a cooldown counted in your own turns. Kings are immune, except to the Final
+  // Strike, which unlocks when your death counter reaches KILL_MAX eliminations.
+  // Cooldowns and kills are worked out from the move list, so takebacks just work.
+  // ---------------------------------------------------------------------------
+  const KILL_MAX = 10;
+  const POWERS = {
+    sniper: { name: 'Sniper', hint: 'Tap an enemy piece to lock on. Unblockable shot.', cd: () => 4 },
+    note: { name: 'Death Note', hint: 'Tap an enemy piece to write its name. Counts as 2 kills.', cd: () => 7 },
+    nuke: { name: 'Nuke', hint: 'Tap a square. Everything within 1 square is vaporised (yours too). Kings survive.', cd: () => Math.max(2, Math.min(20, settings.nukeCd || 8)) },
+    final: { name: 'Final Strike', hint: '', cd: () => 0 },
+  };
+  const PW_ICON = {
+    sniper: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg>',
+    note: '<svg viewBox="0 0 24 24"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3z"/><path d="M5 18a3 3 0 0 1 3-3h11"/><path d="M9 7h6"/></svg>',
+    nuke: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10 9 4.8A8 8 0 0 1 15 4.8z" fill="currentColor"/><path d="m13.7 13 6 0a8 8 0 0 1-3 5.2z" fill="currentColor"/><path d="m10.3 13-6 0a8 8 0 0 0 3 5.2z" fill="currentColor"/></svg>',
+    final: '<svg viewBox="0 0 24 24"><path d="M12 3a7 7 0 0 0-7 7c0 2.4 1.2 4.1 3 5.2V18h8v-2.8c1.8-1.1 3-2.8 3-5.2a7 7 0 0 0-7-7z"/><circle cx="9.5" cy="10.5" r="1.4" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1.4" fill="currentColor"/><path d="M10 21h4M10 18v3M14 18v3"/></svg>',
+  };
+  let powerPick = null;
+  const powersOn = () => !!G && G.variant !== 'normal' && settings.powers !== false && (G.mode === 'bot' || G.mode === 'local') && !!window.ICPowers;
+  function killsOf(color, upto) {
+    let k = 0;
+    const n = upto == null ? G.moves.length : upto;
+    for (let i = 0; i < n; i++) {
+      const m = G.moves[i];
+      if (m.captured && m.color === color && m.captured.color !== color) k++;
+      if (m.lost && m.color !== color) k++;
+      if (m.removed && m.color === color) { k += m.removed.filter((r) => r.p.color !== color).length; if (m.power === 'note') k++; }
+    }
+    return k;
+  }
+  /** Own turns left before `kind` can be used again. */
+  function cdLeft(color, kind) {
+    let own = 0;
+    for (let i = G.moves.length - 1; i >= 0; i--) {
+      const m = G.moves[i];
+      if (m.color !== color) continue;
+      if (m.power === kind) return Math.max(0, POWERS[kind].cd() - own);
+      own++;
+    }
+    return 0;
+  }
+  function powerReady(color, kind) {
+    if (!powersOn() || G.status !== 'playing' || G.turn !== color || G.clashing || G.powering) return false;
+    if (kind === 'final') return killsOf(color) >= KILL_MAX;
+    return cdLeft(color, kind) === 0;
+  }
+  const nukeArea = (sq) => { const out = []; for (let dr = -1; dr <= 1; dr++) for (let df = -1; df <= 1; df++) { const r = (sq >> 3) + dr, f = (sq % 8) + df; if (r >= 0 && r < 8 && f >= 0 && f < 8) out.push(r * 8 + f); } return out; };
+  /** Squares a power would remove (empty list = invalid target). */
+  function powerHits(kind, sq, color, board) {
+    board = board || G.board;
+    const p = board[sq];
+    if (kind === 'sniper' || kind === 'note') return p && p.color !== color && p.type !== 'k' ? [sq] : [];
+    if (kind === 'nuke') return nukeArea(sq).filter((x) => board[x] && board[x].type !== 'k');
+    if (kind === 'final') { const k = E.findKing(board, other(color)); return k >= 0 ? [k] : []; }
+    return [];
+  }
+  function powerTap(sq) {
+    const kind = powerPick, color = G.turn;
+    if (!powerReady(color, kind)) { powerPick = null; renderPowers(); return; }
+    const hits = powerHits(kind, sq, color);
+    if (!hits.length) {
+      const p = G.board[sq];
+      snackbar(kind === 'nuke' ? 'Nothing to vaporise there (kings survive nukes).' : p && p.type === 'k' ? 'Kings are immune. Only the Final Strike can touch them.' : 'Pick an enemy piece.');
+      if (p) refuse(sq, sq, pieceEls.get(p.id));
+      return;
+    }
+    runPower(kind, sq);
+  }
+  function runPower(kind, sq) {
+    const color = G.turn, game = G;
+    if (!powerReady(color, kind)) return;
+    const hits = powerHits(kind, sq, color);
+    if (!hits.length) return;
+    if (kind === 'final') sq = hits[0];
+    powerPick = null;
+    selected = null; marks.clear(); arrows = [];
+    G.powering = true;
+    $('#snackbar').classList.remove('show');
+    renderPowers(); updateSquares(); renderArrows();
+    if (!G.started && G.time > 0) { G.started = true; lastTick = performance.now(); }
+    haptic('confirm');
+    const ctx = powerCtx(hits, sq, color);
+    ICPowers.play(kind, ctx).then(() => {
+      if (G !== game) return;
+      G.powering = false;
+      lastTick = performance.now();
+      if (G.status !== 'playing') return;
+      commitPower(kind, sq, color, hits);
+    });
+  }
+  function powerCtx(hits, sq, color) {
+    const br = () => boardEl.getBoundingClientRect();
+    return {
+      board: boardEl, center: sq, coord: sqName(sq), attacker: color, lowb: lowBudget() || !motionOn(),
+      who: G.mode === 'bot' ? (color === G.human ? 'You' : (G.bot && G.bot.name) || 'The bot') : COLOR_NAME[color],
+      targets: hits.map((x) => { const p = G.board[x]; return { sq: x, el: pieceEls.get(p.id), type: p.type, color: p.color, colorName: COLOR_NAME[p.color], name: cap1(NAMES[p.type] || 'piece') }; }),
+      square: (x) => { const r = br(), c = squareCenter(x); return { x: r.left + c.x, y: r.top + c.y, s: c.s }; },
+      soundOn: () => settings.sound !== false, haptic,
+    };
+  }
+  const cap1 = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
+  function commitPower(kind, sq, color, hits) {
+    const board = G.board.slice();
+    const removed = hits.map((x) => ({ sq: x, p: board[x] }));
+    hits.forEach((x) => { board[x] = null; });
+    const enemy = removed.filter((r) => r.p.color !== color), own = removed.length - enemy.length;
+    const val = enemy.reduce((a, r) => a + (VALUES[r.p.type] || 3), 0) - removed.filter((r) => r.p.color === color).reduce((a, r) => a + (VALUES[r.p.type] || 3), 0);
+    const ico = { sniper: '⌖', note: '✎', nuke: '☢', final: '☠', wipe: '✸' }[kind];
+    const m = {
+      from: sq, to: sq, color, type: removed[0] ? removed[0].p.type : 'p', captured: null, removed, power: kind, promo: null, illegal: true,
+      kingCapture: kind === 'final' || kind === 'wipe', rules: rules(), friendly: false, castle: null, check: false,
+      review: {
+        cls: kind === 'final' || kind === 'wipe' ? 'brilliant' : val >= 5 ? 'great' : val >= 1 ? 'good' : val === 0 ? 'ok' : 'miss',
+        text: kind === 'sniper' ? `Sniped the ${NAMES[removed[0].p.type]}.` : kind === 'note' ? `Wrote the ${NAMES[removed[0].p.type]} into the Death Note.` : kind === 'nuke' ? `Nuked ${enemy.length} enemy piece${enemy.length === 1 ? '' : 's'}${own ? ` (and ${own} of your own)` : ''}.` : kind === 'final' ? 'Maximum carnage: the Final Strike.' : 'Board wipe!',
+        best: null,
+      },
+    };
+    m.san = { fig: null, text: ico + (kind === 'final' || kind === 'wipe' ? '' : sqName(sq)) + (m.kingCapture ? '#' : '') };
+    G.board = board;
+    G.moves.push(m);
+    G.positions.push(board);
+    G.view = G.positions.length - 1;
+    G.turn = other(color);
+    afterPush(m);
+    newMoveIdx = G.moves.length - 1;
+    sound('capture');
+    coachTyping(true);
+    if (kind === 'final') { endGame(color, 'by Final Strike'); return; }
+    if (kind === 'wipe') { endGame(color, 'by Board Wipe'); return; }
+    renderAll(true);
+    renderPowers();
+    if (E.findKing(board, G.turn) < 0) { endGame(color, 'by king capture'); return; }
+    if ((G.mode !== 'local' || settings.turns) && !E.generateMoves(board, G.turn, rules()).length) { endGame(null, 'by stalemate'); return; }
+    maybeBotMove();
+  }
+  /** 1% of clashes: everything on the board is destroyed and the clash winner wins the game. */
+  function boardWipe(color) {
+    const game = G;
+    const hits = []; G.board.forEach((p, x) => { if (p) hits.push(x); });
+    G.powering = true;
+    G.turn = color;
+    const ctx = powerCtx(hits, hits[0] || 0, color);
+    (window.ICPowers ? ICPowers.play('wipe', ctx) : Promise.resolve()).then(() => {
+      if (G !== game) return;
+      G.powering = false;
+      if (G.status !== 'playing') return;
+      commitPower('wipe', hits[0] || 0, color, hits);
+    });
+  }
+  function botPowerPlan(color) {
+    if (!powersOn()) return null;
+    if (powerReady(color, 'final')) return { kind: 'final', sq: 0 };
+    const O = other(color), board = G.board, lvl = G.level || 5;
+    const eager = ({ chaos: 0.5, assassin: 0.55, queenbee: 0.35, fiona: 0.3, pawnzilla: 0.3 }[G.bot && G.bot.id] || 0.35) + lvl * 0.03;
+    if (Math.random() > eager) return null;
+    const opts = [];
+    if (powerReady(color, 'nuke')) {
+      let best = null, bs = 0;
+      for (let x = 0; x < 64; x++) {
+        const hits = powerHits('nuke', x, color, board);
+        let sc = 0; hits.forEach((h) => { sc += (board[h].color === O ? 1 : -1.3) * (VALUES[board[h].type] || 3); });
+        if (sc > bs) { bs = sc; best = x; }
+      }
+      if (best != null && bs >= 7) opts.push({ kind: 'nuke', sq: best, sc: bs });
+    }
+    const top = []; board.forEach((p, x) => { if (p && p.color === O && p.type !== 'k') top.push([x, VALUES[p.type] || 3]); });
+    top.sort((a, b) => b[1] - a[1]);
+    if (top.length) {
+      if (powerReady(color, 'note') && top[0][1] >= 5) opts.push({ kind: 'note', sq: top[0][0], sc: top[0][1] + 1 });
+      if (powerReady(color, 'sniper') && top[0][1] >= 3) opts.push({ kind: 'sniper', sq: top[0][0], sc: top[0][1] });
+    }
+    opts.sort((a, b) => b.sc - a.sc);
+    return opts[0] || null;
+  }
+  function renderPowers() {
+    const bar = $('#powerBar');
+    if (!bar) return;
+    const show = powersOn() && G.status === 'playing' && G.mode !== 'puzzle';
+    bar.hidden = !show;
+    boardEl.classList.toggle('powering', !!powerPick);
+    ['sniper', 'note', 'nuke'].forEach((k) => boardEl.classList.toggle('pw-aim-' + k, powerPick === k));
+    if (!show) { powerPick = null; return; }
+    const col = G.mode === 'bot' ? G.human : G.turn;
+    const mine = G.mode !== 'bot' || G.turn === G.human;
+    const kills = killsOf(col);
+    bar.innerHTML = ['sniper', 'note', 'nuke', 'final'].map((k) => {
+      if (k === 'final') {
+        const rdy = kills >= KILL_MAX;
+        return `<button class="pw-btn rip${rdy ? ' ready' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="final" style="--k:${Math.min(1, kills / KILL_MAX).toFixed(2)}" title="Death counter: ${kills}/${KILL_MAX} eliminations. At ${KILL_MAX}: Final Strike, which ends the game.">${PW_ICON.final}<span>${rdy ? 'FINAL' : kills + '/' + KILL_MAX}</span><i class="pw-meter"></i></button>`;
+      }
+      const left = cdLeft(col, k), cd = POWERS[k].cd();
+      return `<button class="pw-btn rip${left ? ' cool' : ''}${powerPick === k ? ' on' : ''}${mine ? '' : ' wait'}" data-p="${k}" style="--cd:${(left / cd).toFixed(2)}" title="${POWERS[k].name} · cooldown ${cd} turns">${PW_ICON[k]}<span data-cd="${left}">${POWERS[k].name}</span><i class="pw-cd"></i></button>`;
+    }).join('');
+  }
+  if ($('#powerBar')) $('#powerBar').addEventListener('click', (e) => {
+    const b = e.target.closest('.pw-btn'); if (!b || !G) return;
+    const k = b.dataset.p, color = G.turn;
+    if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn.'); return; }
+    if (G.status !== 'playing' || G.powering || G.clashing) return;
+    if (k === 'final') {
+      const kills = killsOf(color);
+      if (kills < KILL_MAX) { snackbar(`Death counter ${kills}/${KILL_MAX}. Every elimination counts. At ${KILL_MAX} the Final Strike ends the game.`); return; }
+      runPower('final', 0); return;
+    }
+    const left = cdLeft(color, k);
+    if (left) { snackbar(`${POWERS[k].name} is recharging: ${left} more turn${left === 1 ? '' : 's'}.`); haptic('error'); return; }
+    powerPick = powerPick === k ? null : k;
+    spawnPick = null; selected = null;
+    haptic('tick');
+    renderPowers(); renderSpawn(); updateSquares();
+    if (powerPick) snackbar(POWERS[k].hint + ' Uses your turn.');
+  });
 
   // ---------------------------------------------------------------------------
   // Spawning (Illegal Chess): instead of moving, drop a new piece on any empty square.
@@ -738,6 +956,7 @@
     const b = e.target.closest('.sp-pc'); if (!b) return;
     if (G.mode === 'bot' && G.turn !== G.human) { snackbar('Wait for your turn to spawn.'); return; }
     spawnPick = spawnPick === b.dataset.t ? null : b.dataset.t;
+    if (spawnPick && powerPick) { powerPick = null; renderPowers(); }
     selected = null; haptic('tick'); renderSpawn(); updateSquares();
     if (spawnPick) snackbar(`Tap an empty square to spawn a ${String(NAMES[spawnPick] || 'piece').toLowerCase()}. It uses your turn.`);
   });
@@ -774,7 +993,7 @@
   }
 
   function undo() {
-    if (!G || G.status === 'idle' || G.moves.length === 0 || promoPending || G.clashing) return;
+    if (!G || G.status === 'idle' || G.moves.length === 0 || promoPending || G.clashing || G.powering) return;
     if (G.mode === 'online' || G.streak) { snackbar(G.streak ? 'No takebacks in a streak. Win it fair and square!' : 'No takebacks in online games.'); return; }
     if (G.mode === 'bot') trash('undo', true);
     clearTimeout(botTimer);
@@ -843,6 +1062,8 @@
       G.botThinking = false;
       // Taking the king always wins; otherwise the bot may prefer to spawn a piece.
       const takesKing = m && G.board[m.to] && G.board[m.to].type === 'k' && G.board[m.to].color !== G.botColor;
+      const pw = !takesKing ? botPowerPlan(G.botColor) : null;
+      if (pw) { runPower(pw.kind, pw.sq); return; }
       const sp = !takesKing ? botSpawnPlan(G.botColor) : null;
       if (sp) { makeSpawn(sp.type, sp.to); return; }
       if (m) makeMove(m.from, m.to, m.promo);
@@ -942,6 +1163,7 @@
     renderPieces(anim);
     updateSquares();
     try { renderSpawn(); } catch (_) { /* not ready yet */ }
+    try { renderPowers(); } catch (_) { /* not ready yet */ }
     renderArrows();
     renderBars();
     renderClocks();
@@ -1334,6 +1556,7 @@
       const m = G.moves[i];
       if (m.captured && m.color === color && m.captured.color !== color) list.push(m.captured.type);
       if (m.lost && m.color !== color) list.push(m.lost.type); // won a clash as the defender
+      if (m.removed && m.color === color) m.removed.forEach((r) => { if (r.p.color !== color) list.push(r.p.type); });
     }
     return list;
   }
@@ -1720,6 +1943,7 @@
     if (G.status === 'idle') { flashStartHint(); return; }
     if (!isLive()) { setView(G.positions.length - 1); return; }
     if (G.status !== 'playing') { updateSquares(); return; }
+    if (powerPick) { powerTap(sq); return; }
     if (spawnPick) {
       if (canSpawn(spawnPick, sq, G.turn) && (G.mode !== 'bot' || G.turn === G.human)) { makeSpawn(spawnPick, sq); return; }
       if (G.board[sq]) { refuse(sq, sq, pieceEls.get(G.board[sq].id)); snackbar('Spawn on an empty square.'); } else if (spawnPick === 'p') snackbar('Pawns cannot spawn on the first or last rank.');
@@ -1813,7 +2037,7 @@
   // ---------------------------------------------------------------------------
   setInterval(() => {
     const now = performance.now();
-    if (G && G.status === 'playing' && G.started && G.time > 0 && !G.clashing) {
+    if (G && G.status === 'playing' && G.started && G.time > 0 && !G.clashing && !G.powering) {
       G.clocks[G.turn] -= now - lastTick;
       if (G.clocks[G.turn] <= 0) {
         G.clocks[G.turn] = 0;
@@ -2679,6 +2903,7 @@
     $('#optSpawn').checked = settings.spawn !== false;
     $('#optSpawn').closest('.list-item').hidden = normal;
     if ($('#optClash')) { $('#optClash').checked = settings.clash !== false; $('#optClash').closest('.list-item').hidden = normal; }
+    if ($('#optPowers')) { $('#optPowers').checked = settings.powers !== false; $('#optPowers').closest('.list-item').hidden = normal; $('#nukeRow').hidden = normal || settings.powers === false; $('#optNukeCd').value = settings.nukeCd || 8; $('#nukeCdOut').textContent = (settings.nukeCd || 8) + ' turns'; }
     if ($('#optPieceEd')) $('#optPieceEd').hidden = normal;
     $('#optCoach').checked = settings.coach;
     $('#optHints').checked = settings.hints;
@@ -2728,10 +2953,12 @@
   window.addEventListener('pointerup', () => slider.classList.remove('dragging'));
   window.addEventListener('pointercancel', () => slider.classList.remove('dragging'));
 
-  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optSpawn', 'spawn'], ['optClash', 'clash'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
+  if ($('#optNukeCd')) $('#optNukeCd').addEventListener('input', (e) => { settings.nukeCd = Number(e.target.value); $('#nukeCdOut').textContent = settings.nukeCd + ' turns'; saveSettings(); try { renderPowers(); } catch (_) { /* no game */ } });
+  [['optTurns', 'turns'], ['optFriendly', 'friendly'], ['optKnights', 'knights'], ['optSpawn', 'spawn'], ['optClash', 'clash'], ['optPowers', 'powers'], ['optHints', 'hints'], ['optSound', 'sound'], ['optCoach', 'coach']].forEach(([id, key]) => {
     $(`#${id}`).addEventListener('change', (e) => {
       settings[key] = e.target.checked;
       saveSettings();
+      if (key === 'powers' && $('#nukeRow')) $('#nukeRow').hidden = !e.target.checked;
       if (G.status !== 'idle') { selected = null; G.coachTyping = false; renderAll(false); }
     });
   });
@@ -3836,6 +4063,8 @@
   // Exposed for debugging, tests and the Android app's back button.
   const api = {
     get state() { return G; },
+    power: (kind, sq) => runPower(kind, sq),
+    _odds: (c, w) => { if (c != null) CLASH_ODDS = c; if (w != null) WIPE_ODDS = w; },
     move: (from, to, promo) => makeMove(from, to, promo || null),
     start: startGame,
     home: () => showHome(),

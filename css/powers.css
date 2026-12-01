@@ -1,0 +1,110 @@
+/* Board powers: the bar under the board (js/game.js) and the cinematics (js/powers.js). */
+
+/* --- Power bar ------------------------------------------------------------- */
+.power-bar { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; min-height: 52px; overflow-x: auto; scrollbar-width: none; }
+.power-bar::-webkit-scrollbar { display: none; }
+.power-bar[hidden] { display: none; }
+.pw-btn { position: relative; flex: 1 1 0; min-width: 64px; height: 46px; border: 0; border-radius: 16px; padding: 0 8px; display: flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .02em; color: #fff; cursor: pointer; overflow: hidden; isolation: isolate; transition: transform 160ms, filter 200ms, box-shadow 200ms; -webkit-tap-highlight-color: transparent; }
+.pw-btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pw-btn span { white-space: nowrap; }
+.pw-btn:active { transform: scale(.95); }
+.pw-btn[data-p="sniper"] { background: linear-gradient(135deg, #37474f, #102027); box-shadow: inset 0 0 0 1.5px rgba(105,240,174,.5); color: #b9f6ca; }
+.pw-btn[data-p="note"] { background: linear-gradient(135deg, #1a1a1a, #000); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.25); }
+.pw-btn[data-p="nuke"] { background: linear-gradient(135deg, #f9a825, #e65100); color: #1a1100; }
+.pw-btn[data-p="final"] { background: linear-gradient(135deg, #4a0012, #b71c1c); min-width: 76px; }
+.pw-btn .pw-cd { position: absolute; inset: 0; z-index: -1; background: rgba(0,0,0,.55); transform-origin: left; transform: scaleX(var(--cd, 0)); transition: transform 300ms; }
+.pw-btn .pw-n { position: absolute; right: 6px; top: 4px; font-size: 10px; font-weight: 900; opacity: .9; }
+.pw-btn.cool { filter: grayscale(.85) brightness(.75); }
+.pw-btn.cool span::after { content: attr(data-cd); margin-left: 4px; font-size: 11px; opacity: .85; }
+.pw-btn.on { transform: translateY(-2px); box-shadow: 0 0 0 3px var(--md-primary), 0 8px 20px rgba(0,0,0,.3); }
+.pw-btn.wait { opacity: .55; }
+.pw-btn[data-p="final"] .pw-meter { position: absolute; left: 0; bottom: 0; height: 4px; width: calc(var(--k, 0) * 100%); background: linear-gradient(90deg, #ff8a80, #ff1744); transition: width 400ms; }
+.pw-btn[data-p="final"].ready { animation: pwReady 900ms ease-in-out infinite; background: linear-gradient(135deg, #ff1744, #b71c1c); }
+@keyframes pwReady { 50% { box-shadow: 0 0 0 4px rgba(255,23,68,.45), 0 0 24px rgba(255,23,68,.7); } }
+#board.powering .sq { cursor: crosshair; }
+#board.pw-aim-sniper .sq.pw-t, #board.pw-aim-note .sq.pw-t { box-shadow: inset 0 0 0 3px rgba(255,23,68,.85); }
+#board.pw-aim-note .sq.pw-t { box-shadow: inset 0 0 0 3px rgba(124,77,255,.9); }
+#board.pw-aim-nuke .sq:hover { box-shadow: inset 0 0 0 3px rgba(255,171,0,.9); }
+
+/* --- Cinematic layer ---------------------------------------------------------- */
+.pw-layer { position: fixed; inset: 0; z-index: 8500; pointer-events: none; }
+.pw-layer.on { pointer-events: auto; }
+.pw-layer[hidden] { display: none; }
+.pw-layer.out { opacity: 0; transition: opacity 250ms; }
+.pw-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; }
+.pw-dim { position: absolute; inset: 0; background: rgba(0,0,0,.35); opacity: 0; transition: opacity 300ms, background 400ms; }
+.pw-layer.on .pw-dim { opacity: 1; }
+.pw-layer.red .pw-dim { background: radial-gradient(120% 90% at 50% 50%, rgba(120,0,0,.25), rgba(40,0,0,.65)); animation: pwAlarm 600ms ease-in-out infinite alternate; }
+@keyframes pwAlarm { to { background-color: rgba(255,0,0,.12); } }
+.pw-layer.blind .pw-dim { background: rgba(255,255,255,.2); }
+.pw-layer.doom .pw-dim { background: rgba(10,0,20,.72); }
+.pw-layer.carnage .pw-dim { background: radial-gradient(100% 80% at 50% 50%, rgba(80,0,10,.5), rgba(0,0,0,.85)); }
+
+/* Sniper scope: the world goes dark except a circle that follows the crosshair */
+.pw-scope { position: absolute; inset: 0; opacity: 0; transition: opacity 250ms; z-index: 2; background: radial-gradient(circle var(--sr, 80px) at var(--sx, 50%) var(--sy, 50%), transparent 0 97%, rgba(0,0,0,.92) 100%); }
+.pw-layer.scoped .pw-scope { opacity: 1; }
+.pw-cross { position: absolute; left: 0; top: 0; z-index: 6; opacity: 0; color: #69f0ae; filter: drop-shadow(0 0 6px rgba(105,240,174,.8)); transition: opacity 200ms, color 150ms; }
+.pw-cross.on { opacity: 1; }
+.pw-cross svg { width: 100%; height: 100%; overflow: visible; stroke: currentColor; stroke-width: 1.6; fill: none; animation: pwSpin 3s linear infinite; }
+.pw-cross svg .in { stroke-dasharray: 6 5; }
+.pw-cross svg .dot { fill: currentColor; stroke: none; }
+.pw-cross.locked { color: #ff1744; filter: drop-shadow(0 0 8px rgba(255,23,68,.9)); }
+.pw-cross.locked svg { animation: pwLock 300ms cubic-bezier(.2,1.4,.4,1) forwards; }
+@keyframes pwSpin { to { transform: rotate(360deg); } }
+@keyframes pwLock { from { transform: scale(1.5) rotate(45deg); } to { transform: scale(.82) rotate(90deg); } }
+.pw-cross-t { position: absolute; left: 100%; top: 0; margin-left: 6px; font: 900 11px/1 ui-monospace, monospace; letter-spacing: .15em; white-space: nowrap; }
+.pw-cross-r { position: absolute; left: 100%; top: 16px; margin-left: 6px; font: 700 10px/1 ui-monospace, monospace; white-space: nowrap; opacity: .85; }
+.pw-tracer { position: absolute; z-index: 6; height: 3px; transform-origin: left center; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(255,255,220,.3) 40%, #fff); box-shadow: 0 0 10px #fff59d; opacity: 0; }
+.pw-tracer.go { animation: pwTracer 260ms ease-out forwards; }
+@keyframes pwTracer { 0% { opacity: 1; clip-path: inset(0 100% 0 0); } 40% { opacity: 1; clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 0 70%); } }
+
+/* Nuke targeting grid + missile */
+.pw-grid { position: absolute; z-index: 6; opacity: 0; border: 2px solid #ffab00; border-radius: 6px; background: repeating-linear-gradient(45deg, rgba(255,171,0,.28) 0 8px, rgba(255,23,68,.15) 8px 16px); box-shadow: 0 0 0 2000px rgba(0,0,0,0), 0 0 30px rgba(255,171,0,.7); }
+.pw-grid::before { content: ''; position: absolute; inset: 33.33%; border: 2px solid #ff1744; border-radius: 4px; animation: pwBlink 330ms steps(2) infinite; }
+.pw-grid::after { content: attr(data-coord); position: absolute; left: 50%; top: 100%; margin-top: 8px; transform: translateX(-50%); white-space: nowrap; font: 900 12px/1 ui-monospace, monospace; letter-spacing: .12em; color: #ffd740; text-shadow: 0 1px 3px #000; }
+.pw-grid.on { opacity: 1; animation: pwGrid 400ms cubic-bezier(.2,1.4,.4,1); }
+@keyframes pwGrid { from { transform: scale(2); opacity: 0; } }
+@keyframes pwBlink { 50% { opacity: .2; } }
+.pw-missile { position: absolute; z-index: 6; width: 14px; height: 54px; margin: -54px 0 0 -7px; opacity: 0; transform-origin: 50% 100%; border-radius: 7px 7px 3px 3px; background: linear-gradient(180deg, #eceff1, #90a4ae 60%, #455a64); }
+.pw-missile::after { content: ''; position: absolute; left: 50%; top: 100%; width: 10px; height: 120px; margin-left: -5px; border-radius: 5px; background: linear-gradient(180deg, #fff, #ffab40 20%, rgba(255,87,34,.6) 45%, rgba(120,120,120,.35) 70%, transparent); filter: blur(2px); }
+
+/* Final strike beam */
+.pw-beam { position: absolute; top: 0; z-index: 6; height: var(--h, 50%); transform: translateX(-50%) scaleX(0); transform-origin: top; background: linear-gradient(90deg, transparent, rgba(255,23,68,.6) 20%, #fff 45%, #fff 55%, rgba(255,23,68,.6) 80%, transparent); box-shadow: 0 0 40px #ff1744, 0 0 90px #d50000; border-radius: 0 0 50% 50%; }
+.pw-beam.on { animation: pwBeam 950ms cubic-bezier(.2,.9,.3,1) forwards; }
+@keyframes pwBeam { 0% { transform: translateX(-50%) scaleX(.05) scaleY(0); } 30% { transform: translateX(-50%) scaleX(.15) scaleY(1); } 70% { transform: translateX(-50%) scaleX(1); } 85% { transform: translateX(-50%) scaleX(1.4); } 100% { transform: translateX(-50%) scaleX(1.6); opacity: .9; } }
+
+/* Death Note */
+.pw-note { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; opacity: 0; background: radial-gradient(80% 60% at 50% 50%, rgba(20,0,30,.6), #000); transition: opacity 350ms; pointer-events: none; perspective: 1200px; }
+.pw-note.on { opacity: 1; }
+.pw-book { position: relative; width: min(82vw, 380px); aspect-ratio: .74; transform-style: preserve-3d; transform: rotateX(18deg) scale(.6); transition: transform 600ms cubic-bezier(.2,.9,.3,1); }
+.pw-note.on .pw-book { transform: rotateX(8deg) scale(1); }
+.pw-note.closing .pw-book { transform: rotateX(0) scale(.4) translateY(30%); }
+.pw-page { position: absolute; inset: 0; border-radius: 4px 10px 10px 4px; padding: 26px 22px; background: repeating-linear-gradient(180deg, transparent 0 31px, rgba(60,40,30,.22) 31px 32px), linear-gradient(90deg, #d7ccc8, #efebe9 8%, #f5f0e8); box-shadow: 0 30px 80px rgba(0,0,0,.8), inset 6px 0 18px rgba(0,0,0,.25); color: #1a1a1a; }
+.pw-rule { font: italic 600 11px/1.4 Georgia, serif; color: #6d4c41; margin-bottom: 26px; }
+.pw-write { min-height: 64px; font: 700 clamp(22px, 7vw, 32px)/1.25 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive; color: #1b0000; transform: rotate(-2deg); }
+.pw-write:not(:empty)::after { content: '|'; animation: pwBlink 500ms steps(2) infinite; font-weight: 300; }
+.pw-cause { margin-top: 18px; font: 700 clamp(15px, 4.4vw, 19px)/1.3 'Segoe Script', 'Brush Script MT', cursive; color: #4e0000; transform: rotate(-1deg); }
+.pw-cover { position: absolute; inset: 0; z-index: 2; border-radius: 4px 10px 10px 4px; display: grid; place-items: center; background: linear-gradient(135deg, #1c1c1c, #050505); box-shadow: 0 30px 80px rgba(0,0,0,.9), inset 0 0 0 2px #2b2b2b; transform-origin: left center; backface-visibility: hidden; transition: transform 700ms cubic-bezier(.6,0,.3,1); }
+.pw-cover b { font: 400 clamp(30px, 10vw, 46px)/1 'Old English Text MT', 'UnifrakturMaguntia', Georgia, serif; letter-spacing: .04em; color: #e0e0e0; text-shadow: 0 0 18px rgba(255,255,255,.25); }
+.pw-note.open .pw-cover { transform: rotateY(-165deg); }
+
+/* Titles */
+.pw-title { position: absolute; left: 0; right: 0; top: 14%; z-index: 9; text-align: center; opacity: 0; pointer-events: none; }
+.pw-title.show { animation: pwSlam 380ms cubic-bezier(.2,1.4,.4,1) forwards; }
+.pw-title b { display: block; font-size: clamp(30px, 10vw, 58px); font-weight: 900; font-style: italic; line-height: 1; color: #fff; letter-spacing: .02em; text-shadow: 0 4px 0 rgba(0,0,0,.5), 0 0 30px currentColor; }
+.pw-title small { display: block; margin-top: 8px; font-size: 14px; font-weight: 800; color: #fff; text-shadow: 0 1px 4px #000; }
+.pw-title.sniper b { color: #b9f6ca; font-family: ui-monospace, monospace; letter-spacing: .08em; font-style: normal; font-size: clamp(24px, 8vw, 44px); }
+.pw-title.note b { color: #e1bee7; font-family: Georgia, serif; }
+.pw-title.nuke b { color: #ffd740; }
+.pw-title.final b, .pw-title.wipe b { color: #ff8a80; }
+@keyframes pwSlam { 0% { opacity: 0; transform: scale(2.4); } 60% { opacity: 1; transform: scale(.95); } 100% { opacity: 1; transform: scale(1); } }
+.pw-flash { position: absolute; inset: 0; z-index: 8; opacity: 0; background: #fff; }
+
+/* Low budget: same story, minimal effects */
+.pw-layer.lowb .pw-cross svg, .pw-layer.lowb .pw-grid::before { animation: none; }
+.pw-layer.lowb .pw-dim { animation: none !important; }
+html.lowb .pw-btn { transition: none; }
+.nuke-row { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; }
+.nuke-row input { grid-column: 1 / -1; width: 100%; accent-color: var(--md-primary); margin: 0; }
+.nuke-row output { grid-column: 1 / -1; justify-self: end; font-size: 12px; font-weight: 700; color: var(--md-on-surface-variant); margin-top: -4px; }
+.nuke-row[hidden] { display: none; }

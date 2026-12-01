@@ -33,7 +33,20 @@
   const now = () => performance.now();
   const rnd = (a, b) => a + Math.random() * (b - a);
 
-  let root = null, cv = null, cx = null, parts = [], raf = 0, S = null, actx = null;
+  let root = null, cv = null, cx = null, parts = [], raf = 0, S = null, actx = null, RFX = null;
+  const pcCols = (c) => (c === 'w' ? ['#ffffff', '#eeeeee', '#cfcfcf', '#bdbdbd'] : ['#1b1b1b', '#333333', '#0d0d0d', '#4a4a4a']);
+  /** Realistic explosion: fireball, rolling smoke, debris chips in the piece's colour, sparks, shockwave. */
+  function boom(x, y, scale, color) {
+    if (RFX) RFX.explosion(x, y, scale, { debris: color ? pcCols(color).concat(['#3e2723', '#5d4037']) : null });
+    else { burst(x, y, 60, { big: true, max: 13 }); ring(x, y, '#fff', 200, 6); }
+  }
+  /** Freeze both fighters for a few frames on a heavy hit (hit-stop), like real fighting games. */
+  function hitStop(ms) {
+    if (!S || S.o.lowb) return;
+    const anims = [0, 1].flatMap((p) => fighter(p).getAnimations({ subtree: true }));
+    anims.forEach((a) => { try { a.pause(); } catch (_) { /* ignore */ } });
+    setTimeout(() => anims.forEach((a) => { try { if (a.playState === 'paused') a.play(); } catch (_) { /* ignore */ } }), ms);
+  }
 
   // ---------------------------------------------------------------------------
   // Sound: short synthesised hits (independent of the sound pack, so taps feel instant)
@@ -166,6 +179,7 @@
     root.hidden = true;
     root.innerHTML = `
       <canvas class="cl-fx"></canvas>
+      <canvas class="cl-fx cl-fx2"></canvas>
       <div class="cl-bg"></div>
       <div class="cl-letter cl-letter-t"></div><div class="cl-letter cl-letter-b"></div>
       <div class="cl-hud cl-hud-top" data-p="1">
@@ -201,7 +215,8 @@
     document.body.appendChild(root);
     cv = root.querySelector('.cl-fx');
     cx = cv.getContext('2d');
-    window.addEventListener('resize', sizeCanvas);
+    if (window.ICFX) RFX = window.ICFX.attach(root.querySelector('.cl-fx2'), { max: 380 });
+    window.addEventListener('resize', () => { sizeCanvas(); if (RFX && S) RFX.resize(); });
     root.addEventListener('pointerdown', onTap, { passive: false });
     root.addEventListener('contextmenu', (e) => e.preventDefault());
   }
@@ -279,18 +294,50 @@
     if (S.tstop[p] > now()) S.pend[q] += dmg; // time is stopped: the hits pile up and land together
     else damage(q, dmg);
     addPower(p, crit ? 9 : 4);
-    // Effects: lunge, impact, knockback
-    const f = fighter(p).querySelector('.cl-body');
+    // Effects: a real exchange of blows. Jabs, hooks, uppercuts and heavy hits, with lean, squash,
+    // recoil, chips flying off the defender, dust at their feet and hit-stop on big hits.
+    const f = fighter(p).querySelector('.cl-body'), fq = fighter(q).querySelector('.cl-body');
+    const dir = p === 0 ? 1 : -1;
+    const kind = crit ? 'heavy' : S.combo[p] % 4 === 0 ? 'upper' : S.combo[p] % 2 ? 'jab' : 'hook';
+    const parry = !crit && now() - S.lastTap[q] < 70 && Math.random() < 0.3;
     if (!S.o.lowb) {
-      const dir = p === 0 ? 1 : -1;
-      f.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${dir * 34}px) scale(1.08)` }, { transform: 'translateX(0)' }], { duration: 150, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      const A = {
+        jab: [[0, 0, 0, 1, 1], [dir * 38, -2, dir * 6, 1.08, 0.94], [0, 0, 0, 1, 1]],
+        hook: [[0, 0, 0, 1, 1], [dir * 30, -6, dir * -14, 1.05, 1], [dir * 44, 0, dir * 10, 1.1, 0.95], [0, 0, 0, 1, 1]],
+        upper: [[0, 0, 0, 1, 1], [dir * 10, 8, dir * 4, 1.1, 0.85], [dir * 40, -34, dir * -18, 0.94, 1.12], [0, 0, 0, 1, 1]],
+        heavy: [[0, 0, 0, 1, 1], [dir * -16, 4, dir * -10, 0.95, 1.05], [dir * 60, -8, dir * 16, 1.18, 0.9], [0, 0, 0, 1, 1]],
+      }[kind];
+      f.animate(A.map(([x, y, r, sx, sy]) => ({ transform: `translate(${x}px, ${y}px) rotate(${r}deg) scale(${sx}, ${sy})` })), { duration: kind === 'jab' ? 150 : kind === 'heavy' ? 280 : 210, easing: 'cubic-bezier(.2,.9,.3,1)' });
+      const k = parry ? 0.3 : kind === 'heavy' ? 2.2 : kind === 'upper' ? 1.4 : 1;
+      const up = kind === 'upper' ? -40 : kind === 'heavy' ? -10 : -2;
+      fq.animate([
+        { transform: 'translate(0,0) rotate(0) scale(1,1)' },
+        { transform: `translate(${dir * 22 * k}px, ${up * k}px) rotate(${dir * 9 * k}deg) scale(${1 - 0.06 * k}, ${1 + 0.05 * k})`, offset: 0.25 },
+        { transform: `translate(${dir * 8 * k}px, 0) rotate(${dir * -2 * k}deg) scale(1.02, .97)`, offset: 0.7 },
+        { transform: 'translate(0,0) rotate(0) scale(1,1)' },
+      ], { duration: kind === 'heavy' ? 420 : 300, easing: 'cubic-bezier(.2,.9,.3,1)', composite: 'add' });
     }
-    restart(fighter(q), 'hurt');
+    if (!parry) fighter(q).classList.remove('hurt'), void fq.offsetWidth, fighter(q).classList.add('hurt');
     const [x0, y0, w0] = center(q);
-    const ix = x0 + (p === 0 ? -w0 * 0.3 : w0 * 0.3), iy = y0 + rnd(-w0 * 0.2, w0 * 0.2);
-    burst(ix, iy, crit ? 22 : 9, { dir: p === 0 ? Math.PI : 0, big: crit, max: crit ? 13 : 8 });
-    if (crit) { ring(ix, iy, '#ffe082', 90, 5); shake(7); floatText(q, 'CRIT ' + Math.round(dmg), 'crit'); sfx('crit'); }
-    else { floatText(q, Math.round(dmg)); sfx('hit'); }
+    const ix = x0 + (p === 0 ? -w0 * 0.3 : w0 * 0.3), iy = y0 + rnd(-w0 * 0.2, w0 * 0.2) + (kind === 'upper' ? w0 * 0.15 : 0);
+    if (parry) {
+      // Both struck at the same moment: blades meet in the middle
+      const [ax] = center(p);
+      const mx = (ax + x0) / 2;
+      if (RFX) RFX.sparks(mx, iy, 26, { colors: ['#ffffff', '#e1f5fe', '#80d8ff', '#ffe082'], max: 12, big: true });
+      else burst(mx, iy, 20, { colors: ['#fff', '#80d8ff'] });
+      floatText(q, 'PARRY', 'crit');
+      sfx('crit');
+      S.hp[q] += dmg * 0.6; // most of the blow is blocked
+      renderHp(q);
+    } else if (RFX && !S.o.lowb) {
+      RFX.sparks(ix, iy, crit ? 26 : 10, { dir: p === 0 ? Math.PI : 0, spread: 1, max: crit ? 14 : 9, big: crit });
+      RFX.debris(ix, iy, crit ? 8 : 3, { colors: pcCols(S.colorOf[q]), dir: p === 0 ? -Math.PI * 0.75 : -Math.PI * 0.25, size: crit ? 7 : 5, max: crit ? 10 : 6 });
+      if (crit || kind === 'upper') RFX.glow(ix, iy, 16, { grow: 4, decay: 0.12, alpha: 0.9 });
+      if (kind !== 'jab') { const fr = fighter(q).getBoundingClientRect(); RFX.smoke(x0, fr.bottom - fr.height * 0.12, crit ? 5 : 2, { scale: 0.7, rise: 0.01, spread: 2.5, fast: true, alpha: 0.6 }); }
+    } else burst(ix, iy, crit ? 22 : 9, { dir: p === 0 ? Math.PI : 0, big: crit, max: crit ? 13 : 8 });
+    if (crit) { ring(ix, iy, '#ffe082', 90, 5); shake(9); hitStop(70); floatText(q, 'CRIT ' + Math.round(dmg), 'crit'); sfx('crit'); }
+    else if (!parry) { if (kind === 'upper') { shake(4); hitStop(40); } floatText(q, Math.round(dmg)); sfx('hit'); }
     if (S.combo[p] >= 5 && S.combo[p] % 5 === 0) combo(p);
     if (S.o.haptic && S.taps[p] % 3 === 0 && !isBot(p)) S.o.haptic('tick');
   }
@@ -380,7 +427,8 @@
         const [qx, qy] = center(q);
         flash(1, 520, '#fff8e1');
         sfx('boom');
-        burst(qx, qy, 90, { big: true, max: 16, min: 4, colors: ['#fff', '#ffe082', '#ffb300', '#ff5722', '#ff1744'], slow: true });
+        boom(qx, qy, 2.6, S.colorOf[q]);
+        hitStop(110);
         ring(qx, qy, '#fff', innerWidth * 0.7, 10);
         setTimeout(() => ring(qx, qy, '#ffb300', innerWidth * 0.5, 8), 90);
         setTimeout(() => ring(qx, qy, '#ff5722', innerWidth * 0.35, 6), 180);
@@ -466,7 +514,8 @@
       else qb.style.opacity = '0';
       fq.classList.add('split');
       const [x, y] = center(q);
-      burst(x, y, 70, { big: true, max: 14, colors: ['#ffffff', '#b388ff', '#40c4ff', '#ff4081'] });
+      burst(x, y, 40, { big: true, max: 14, colors: ['#ffffff', '#b388ff', '#40c4ff', '#ff4081'] });
+      boom(x, y, 1.6, S.colorOf[q]);
       ring(x, y, '#fff', innerWidth * 0.6, 8);
       sfx('boom');
       shake(18);
@@ -511,7 +560,7 @@
       S.pend[q] = 0;
       if (dmg > 0) {
         const [qx, qy] = center(q);
-        burst(qx, qy, 70, { big: true, max: 15, colors: ['#ffffff', '#80deea', '#ffd740', '#ff4081'] });
+        boom(qx, qy, 2, S.colorOf[q]);
         ring(qx, qy, '#80deea', innerWidth * 0.5, 8);
         shake(16); sfx('boom');
         restart(fighter(q), 'blasted');
@@ -597,7 +646,7 @@
     S.timers.push(setTimeout(() => {
       m.remove();
       if (!S || S.phase === 'done') return;
-      burst(tx, ty, last ? 60 : 26, { big: true, max: last ? 15 : 10, colors: ['#fff3e0', '#ffcc80', '#ff6d00', '#d50000'] });
+      boom(tx, ty, last ? 2.4 : 1.1, S.colorOf[q]);
       ring(tx, ty, last ? '#fff' : '#ff9100', last ? innerWidth * 0.55 : 120, last ? 9 : 5);
       shake(last ? 20 : 9);
       flash(last ? 0.8 : 0.25, last ? 420 : 160, '#ffe0b2');
@@ -660,8 +709,7 @@
       root.classList.remove('koframe');
       if (!already && how !== 'time') {
         const [x, y] = center(loser);
-        burst(x, y, 60, { big: true, max: 13 });
-        ring(x, y, '#fff', 200, 6);
+        boom(x, y, 2.2, S.colorOf[loser]);
         sfx('boom');
         shake(12);
         fighter(loser).classList.add('ko');
@@ -693,6 +741,7 @@
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
     if (cx) cx.clearRect(0, 0, innerWidth, innerHeight);
+    if (RFX) RFX.clear();
     root.hidden = true;
     root.className = 'clash';
     document.documentElement.classList.remove('clashing');
@@ -723,6 +772,7 @@
       root.className = 'clash' + (S.bot == null ? ' duo' : '') + (o.lowb ? ' lowb' : '');
       document.documentElement.classList.add('clashing');
       sizeCanvas();
+      if (RFX) { RFX.lowb = !!o.lowb; RFX.resize(); }
       for (let p = 0; p < 2; p++) {
         const f = fighter(p);
         f.className = 'cl-fighter';
@@ -753,6 +803,7 @@
         if (!S) return;
         S.phase = 'fight';
         S.t0 = now();
+        if (RFX) { const fr = fighter(0).getBoundingClientRect(); RFX.floor = fr.bottom - fr.height * 0.04; }
         botLoop();
         S.tickIv = setInterval(() => {
           if (!S) return;

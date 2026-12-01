@@ -9,6 +9,18 @@ Open `illChess.apk` on your phone and allow "install unknown apps" if asked. It 
 
 ---
 
+## ☢️ New in 2.7
+
+- **Powers bar under the board** (Illegal chess vs a bot or Pass & Play). Each power uses your turn and has a cooldown counted in your own turns. Kings are immune to everything except the Final Strike.
+  - **Sniper** (4-turn cooldown): a high-tech crosshair tracks across the board, locks on, and fires an unblockable shot that blasts the piece apart.
+  - **Death Note** (7-turn cooldown): the notebook opens, your target's name is written in, and the piece dissolves into shadow. Counts as 2 kills.
+  - **Nuke** (cooldown you pick in More options, 2 to 20 turns): pick target coordinates, a siren and countdown, an incoming missile, then a flashbang that vaporises every piece within 1 square, yours included, with a mushroom cloud.
+  - **Death counter**: every elimination (captures, won clashes, powers) is tallied. At 10 kills the **Final Strike** unlocks: an orbital beam on the enemy king that ends the game.
+  - Bots use powers too.
+- **Clash mode** now triggers on 10% of adjacent captures. **1 in 100 clashes wipes the whole board**, and whoever won the clash wins the game.
+- **More realistic fighting:** jabs, hooks, uppercuts and heavy hits with lean, squash and recoil, hit-stop on big blows, parries when both players strike at once, chips flying off pieces and dust at their feet.
+- **Realistic explosions** (new shared FX engine): a fireball, rolling smoke, debris that bounces on the floor, sparks, a heat flash and shockwaves. Pre-rendered sprites and a particle cap keep it fast.
+
 ## ☄️ New in 2.6
 
 - **Clashes are rarer and more special:** only 30% of captures next to your piece turn into a fight.
